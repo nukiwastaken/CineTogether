@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { deleteApp, initializeApp } from "firebase/app";
-import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth } from "firebase/auth";
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import {
   collection, connectFirestoreEmulator, disableNetwork, doc, enableNetwork, getDoc, getFirestore,
   onSnapshot, runTransaction, serverTimestamp, setDoc, writeBatch,
@@ -23,7 +23,7 @@ async function client(label) {
   connectStorageEmulator(storage, "127.0.0.1", 9199);
   const email = `${label}-${libraryId}@example.test`;
   const { user } = await createUserWithEmailAndPassword(auth, email, "test-password");
-  return { db, storage, uid: user.uid };
+  return { auth, email, db, storage, uid: user.uid };
 }
 
 const denied = (operation) => assert.rejects(operation, (error) => error.code === "permission-denied");
@@ -116,6 +116,15 @@ try {
   await uploadBytes(ref(owner.storage, path), Uint8Array.of(1, 2, 3), { contentType: "image/png" });
   assert.equal((await getBytes(ref(partner.storage, path))).byteLength, 3);
   await assert.rejects(getBytes(ref(stranger.storage, path)), { code: "storage/unauthorized" });
+  await setDoc(library, { tonightId: "m-2" }, { merge: true });
+  await sendPasswordResetEmail(partner.auth, partner.email);
+  await signOut(partner.auth);
+  const login = await signInWithEmailAndPassword(partner.auth, partner.email, "test-password");
+  assert.equal(login.user.uid, partner.uid);
+  const account = await getDoc(doc(partner.db, "users", partner.uid));
+  assert.equal(account.data().libraryId, libraryId);
+  assert.equal((await getDoc(doc(partner.db, "libraries", libraryId))).data().tonightId, "m-2");
+  assert.deepEqual((await getDoc(entry(partner, "m-2"))).data().scores, { [owner.uid]: 8, [partner.uid]: 9 });
   console.log("Firebase emulator checks passed");
 } finally {
   await Promise.all(apps.map(deleteApp));

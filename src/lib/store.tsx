@@ -496,7 +496,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }).catch(() => {
       setDesktopStorageOk(false);
       dispatch({ type: "hydrate", data: newDesktopLibrary() });
-      dispatch({ type: "toast", toast: { id: "storage-load-error", text: "Библиотека не прочитана: проверьте файл в Application Support; данные не перезаписаны." } });
+      dispatch({ type: "toast", toast: { id: "storage-load-error", text: "Библиотека не прочитана: проверьте файл в папке данных приложения, данные не перезаписаны." } });
     });
   }, []);
 
@@ -507,7 +507,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const { ready: _ready, modal: _modal, toasts: _toasts, ...persisted } = state;
     if (desktopStorageOk) void saveLibrary(persisted).catch(() => {
       setDesktopStorageOk(false);
-      dispatch({ type: "toast", toast: { id: "storage-save-error", text: "Не удалось сохранить библиотеку. Проверьте доступ к Application Support." } });
+      dispatch({ type: "toast", toast: { id: "storage-save-error", text: "Не удалось сохранить библиотеку. Проверьте доступ к папке данных приложения." } });
     });
     if (!isTauri()) localStorage.setItem(THEME_KEY, state.theme);
   }, [state, desktopStorageOk]);

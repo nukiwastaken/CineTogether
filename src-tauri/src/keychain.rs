@@ -60,10 +60,11 @@ mod windows {
     };
 
     fn target() -> Vec<u16> {
-        "com.cinetogether.desktop.tmdb"
-            .encode_utf16()
-            .chain([0])
-            .collect()
+        #[cfg(test)]
+        let name = format!("com.cinetogether.test.tmdb.{}", std::process::id());
+        #[cfg(not(test))]
+        let name = "com.cinetogether.desktop.tmdb";
+        name.encode_utf16().chain([0]).collect()
     }
 
     pub fn read() -> Result<Option<String>> {
@@ -96,6 +97,14 @@ mod windows {
     }
 
     pub fn save(key: &str) -> Result<()> {
+        if key.len()
+            > windows_sys::Win32::Security::Credentials::CRED_MAX_CREDENTIAL_BLOB_SIZE as usize
+        {
+            return Err(super::AppError::new(
+                "invalid_key",
+                "Токен слишком длинный для Windows. Используйте API Key TMDB из 32 символов.",
+            ));
+        }
         let mut target = target();
         let mut name: Vec<u16> = "CineTogether".encode_utf16().chain([0]).collect();
         let mut secret = key.as_bytes().to_vec();
@@ -114,6 +123,18 @@ mod windows {
         } else {
             Ok(())
         }
+    }
+
+    #[test]
+    #[ignore = "requires a Windows credential vault"]
+    fn credential_round_trip() {
+        assert!(read().unwrap().is_none());
+        assert!(save(&"a".repeat(2561)).is_err());
+        save("test-value").unwrap();
+        let saved = read();
+        delete().unwrap();
+        assert_eq!(saved.unwrap().as_deref(), Some("test-value"));
+        assert!(read().unwrap().is_none());
     }
 
     pub fn delete() -> Result<()> {

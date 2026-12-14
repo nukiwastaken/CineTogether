@@ -70,7 +70,7 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
   return <Page>
     <div className="overflow-hidden rounded-3xl border border-line bg-card">
       <div className="aspect-[4/1] bg-gradient-to-br from-card-2 to-elev">{profile.banner && <img src={profile.banner} alt="Баннер профиля" className="size-full object-cover" />}</div>
-      <div className="relative flex flex-wrap items-end justify-between gap-4 p-5"><div className="-mt-12"><div className="w-fit rounded-full border-4 border-card"><Avatar name={name} role={role} src={profile.avatar} size="lg" /></div><h1 className="mt-2 font-serif text-4xl">{name}</h1><p className="mt-1 text-muted">{profile.status}</p></div>
+      <div className="relative flex flex-wrap items-end justify-between gap-4 p-5"><div className="-mt-12"><div className="w-fit rounded-full border-4 border-card"><Avatar name={name} role={role} src={profile.avatar} size="lg" /></div><h1 className="mt-2 font-serif text-4xl">{name}</h1>{profile.username && <p className="mt-1 text-base text-muted">@{profile.username}</p>}<p className="mt-1 text-muted">{profile.status}</p></div>
         {editable && !editing && <Button variant="ghost" onClick={() => { setDraft(profile); setName(name); setError(""); setEditing(true); }}>Редактировать профиль</Button>}
       </div>
     </div>
@@ -90,7 +90,7 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
         setBusy(false);
       }
     }}>
-      <Field label="Имя" value={displayName} maxLength={80} onChange={e => setName(e.target.value)} required />
+      <Field label="Имя" value={displayName} maxLength={profile.username ? 78 - profile.username.length : 80} onChange={e => setName(e.target.value)} required />
       <Field label="Статус" value={draft.status} maxLength={160} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))} />
       <div className="grid gap-3 sm:grid-cols-2">{(["avatar", "banner"] as const).map(kind => <div key={kind} className="min-w-0 rounded-2xl bg-card-2 p-3">{draft[kind] && <img src={draft[kind]} alt="Предпросмотр" className="mb-2 max-h-24 rounded-lg" />}<label className="block text-sm">{kind === "avatar" ? "Аватар" : "Баннер"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full text-xs" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void loadImage(file, kind); }} /></label>{draft[kind] && <button type="button" className="mt-2 text-xs underline" onClick={() => setDraft(d => ({ ...d, [kind]: synced ? "" : null }))}>Удалить</button>}</div>)}</div>
       {crop && <BannerCropper image={crop} onCancel={() => setCrop(null)} onApply={banner => { setDraft(d => ({ ...d, banner })); setCrop(null); }} />}

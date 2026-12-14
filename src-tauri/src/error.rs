@@ -11,7 +11,7 @@ impl AppError {
     pub fn storage() -> Self {
         Self::new(
             "storage",
-            "Не удалось прочитать или записать библиотеку. Проверьте доступ к Application Support.",
+            "Не удалось прочитать или записать библиотеку. Проверьте доступ к папке данных приложения.",
         )
     }
     pub fn invalid() -> Self {

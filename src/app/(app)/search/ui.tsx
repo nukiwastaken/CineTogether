@@ -180,7 +180,7 @@ export function SearchScreen() {
       {!loading && !results.length && (
         <div className="mt-6">
           <EmptyState
-            title={error === "missing_key" || error === "rejected" ? "Каталог ещё не подключён" : "Ничего не нашли"}
+            title={error === "missing_key" || error === "rejected" ? "Каталог временно недоступен" : "Ничего не нашли"}
             text={error ? tmdbErrorText(error) : "Попробуйте другое название или снимите фильтр по году и жанру."}
           />
         </div>

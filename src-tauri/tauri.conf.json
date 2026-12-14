@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CineTogether",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "com.cinetogether.desktop",
   "build": {
     "beforeDevCommand": "npm run desktop:frontend",
@@ -12,8 +12,8 @@
   "app": {
     "windows": [{ "label": "main", "title": "CineTogether", "width": 1280, "height": 860, "minWidth": 760, "minHeight": 580, "resizable": true, "fullscreen": false, "titleBarStyle": "Visible", "backgroundColor": "#0c0d11" }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://image.tmdb.org; connect-src blob: ipc: http://ipc.localhost https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://fbcdnplayer.com",
-      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://image.tmdb.org; connect-src blob: ipc: http://ipc.localhost https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com http://127.0.0.1:1420 http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9199 ws://127.0.0.1:1420; object-src 'none'; frame-src https://fbcdnplayer.com"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://image.tmdb.org; connect-src blob: ipc: http://ipc.localhost https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com https://qlbzlqwlktkozjxsmtmr.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src https://fbcdnplayer.com",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://image.tmdb.org; connect-src blob: ipc: http://ipc.localhost https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebasestorage.googleapis.com https://qlbzlqwlktkozjxsmtmr.supabase.co http://127.0.0.1:1420 http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9199 ws://127.0.0.1:1420; object-src 'none'; frame-src https://fbcdnplayer.com"
     }
   },
   "bundle": {

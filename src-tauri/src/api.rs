@@ -52,7 +52,11 @@ impl Api {
                 .timeout(Duration::from_secs(20))
                 .connect_timeout(Duration::from_secs(8))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent("CineTogether/0.1 (macOS local library)")
+                .user_agent(concat!(
+                    "CineTogether/",
+                    env!("CARGO_PKG_VERSION"),
+                    " (desktop)"
+                ))
                 .build()?,
             cache: Mutex::new(HashMap::new()),
             credential: RwLock::new(()),
@@ -303,6 +307,20 @@ mod tests {
                 assert!(current_key().await.unwrap().as_deref() == family_key());
             });
         }
+    }
+
+    #[test]
+    #[ignore = "requires a private family build and network access to TMDB"]
+    fn family_catalog_online() {
+        tauri::async_runtime::block_on(async {
+            let key = family_key().expect("Build with a family credential");
+            let api = Api::new().unwrap();
+            let query = BTreeMap::from([("query".to_string(), "Interstellar".to_string())]);
+            let response = request(&api, "/search/movie", &query, key).await.unwrap();
+            assert!(response["results"].as_array().is_some_and(|movies| {
+                movies.iter().any(|movie| movie["poster_path"].is_string())
+            }));
+        });
     }
 
     #[test]

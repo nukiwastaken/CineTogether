@@ -360,7 +360,7 @@ function InviteModal() {
     );
   }
   return (
-    <Frame title="Второй профиль" text="Этот код отмечает второй профиль на этом Mac. Для передачи библиотеки на другое устройство используйте File → Export Library.">
+    <Frame title="Второй профиль" text="Этот код отмечает второй профиль на этом устройстве. Для передачи библиотеки на другое устройство используйте File → Export Library.">
       <p className="rounded-2xl bg-card px-4 py-5 text-center font-serif text-4xl tracking-[0.18em]">{INVITE_CODE}</p>
       <Button
         className="mt-4 w-full"

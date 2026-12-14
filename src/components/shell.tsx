@@ -140,7 +140,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <ApiKeyNotice />
+      {process.env.CINETOGETHER_FAMILY !== "1" && <ApiKeyNotice />}
       <main>{children}</main>
       <footer className="mx-auto hidden max-w-[1320px] items-center justify-between px-6 py-8 text-xs text-faint md:flex">
         <p>CineTogether · {cloud?.library?.mode === "solo" ? "личная библиотека" : "гостиная для двоих"}</p>

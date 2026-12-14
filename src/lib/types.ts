@@ -50,7 +50,7 @@ export type ModalState =
 
 export type Toast = { id: string; text: string };
 
-export type LocalProfile = { status: string; avatar: string | null; banner: string | null; favoriteIds: string[] };
+export type LocalProfile = { username?: string; status: string; avatar: string | null; banner: string | null; favoriteIds: string[] };
 
 export type Persisted = {
   v: 1;

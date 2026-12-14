@@ -1,6 +1,19 @@
 {
+  "app": {
+    "windows": [{
+      "label": "main", "title": "CineTogether", "backgroundColor": "#0c0d11",
+      "width": 1280, "height": 860, "minWidth": 480, "minHeight": 360,
+      "preventOverflow": true, "resizable": true, "decorations": true
+    }]
+  },
   "bundle": {
-    "targets": ["nsis"],
+    "targets": ["nsis", "msi"],
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "languages": ["Russian", "English"] },
+      "wix": { "language": ["ru-RU"] }
+    },
     "shortDescription": "Кинобиблиотека CineTogether",
     "longDescription": "CineTogether — фильмы, сериалы, коллекции и общие вишлисты. Метаданные предоставлены TMDB."
   }

@@ -43,6 +43,14 @@ function NativeBridge() {
     if (!isTauri()) return;
     let alive = true;
     let unlisten: (() => void) | undefined;
+    const quit = () => flushLibrary().then(() => invoke("app_quit")).catch(() => toast("Не удалось сохранить изменения. Экспортируйте библиотеку перед выходом."));
+    // Keep the WebView alive until queued writes finish, including Alt+F4.
+    const close = process.env.CINETOGETHER_WINDOWS
+      ? getCurrentWindow().onCloseRequested((event) => {
+          event.preventDefault();
+          if (alive) void quit();
+        })
+      : undefined;
     void listen<string>("desktop-menu", ({ payload }) => {
       if (payload === "settings") navigate("/settings");
       if (payload === "home") navigate("/");
@@ -58,9 +66,13 @@ function NativeBridge() {
         }
       }).catch(() => toast("Файл не прочитан: проверьте доступ и формат библиотеки"));
       if (payload === "export") window.dispatchEvent(new Event("cinetogether:export-library"));
-      if (payload === "quit") void flushLibrary().then(() => invoke("app_quit")).catch(() => toast("Не удалось сохранить изменения. Экспортируйте библиотеку перед выходом."));
+      if (payload === "quit") void quit();
     }).then((off) => { if (alive) unlisten = off; else off(); }).catch(() => undefined);
-    return () => { alive = false; unlisten?.(); };
+    return () => {
+      alive = false;
+      unlisten?.();
+      void close?.then((off) => off());
+    };
   }, [navigate, toast, cloudMode]);
   useEffect(() => {
     if (!isTauri()) return;

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -140,22 +140,13 @@ pub fn read(path: &Path) -> Result<Value> {
     Ok(data)
 }
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|_| AppError::storage())?;
-    }
-    let temp = path.with_extension("json.tmp");
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temp).map_err(|_| AppError::storage())?;
-    file.write_all(data)
-        .and_then(|_| file.sync_all())
+    let parent = path.parent().ok_or_else(AppError::storage)?;
+    fs::create_dir_all(parent).map_err(|_| AppError::storage())?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| AppError::storage())?;
+    temp.write_all(data)
+        .and_then(|_| temp.as_file().sync_all())
         .map_err(|_| AppError::storage())?;
-    fs::rename(temp, path).map_err(|_| AppError::storage())?;
+    temp.persist(path).map_err(|_| AppError::storage())?;
     if let Some(parent) = path.parent() {
         if let Ok(dir) = File::open(parent) {
             let _ = dir.sync_all();
@@ -284,11 +275,17 @@ mod tests {
     }
     #[test]
     fn atomic_file_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("cinetogether-test-{}", std::process::id()));
-        let path = dir.join("library.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Имя пользователя/Моя библиотека.json");
+        let adjacent = path.with_extension("json.tmp");
+        atomic_write(&adjacent, b"keep").unwrap();
         atomic_write(&path, &serde_json::to_vec(&sample()).unwrap()).unwrap();
         assert_eq!(read(&path).unwrap(), sample());
-        std::fs::remove_dir_all(dir).unwrap();
+        let mut updated = sample();
+        updated["names"]["me"] = serde_json::json!("Иван");
+        atomic_write(&path, &serde_json::to_vec(&updated).unwrap()).unwrap();
+        assert_eq!(read_import(&path).unwrap(), updated);
+        assert_eq!(fs::read(adjacent).unwrap(), b"keep");
     }
 }
 

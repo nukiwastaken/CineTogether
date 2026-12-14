@@ -1,5 +1,6 @@
 "use client";
 
+import { accountLogin } from "@/lib/account-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -32,6 +33,7 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
   const [join, setJoin] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [repeat, setRepeat] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -71,11 +73,12 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
         if (!name.trim()) throw new Error("Укажите имя профиля.");
         const invitation = code.trim().toLowerCase();
         if (join && !/^[a-f0-9]{32}$/.test(invitation)) throw new Error("Проверьте код приглашения.");
-        const user = auth.currentUser ?? (await createUserWithEmailAndPassword(auth, email.trim(), password)).user;
+        if (!auth.currentUser && password !== repeat) throw new Error("Пароли не совпадают.");
+        const user = auth.currentUser ?? (await createUserWithEmailAndPassword(auth, accountLogin(email, true), password)).user;
         await provisionLibrary(user, name.trim(), mode, join ? invitation : undefined);
         router.replace("/login");
       } else {
-        const credentials = await signInWithEmailAndPassword(auth, email.trim(), password);
+        const credentials = await signInWithEmailAndPassword(auth, accountLogin(email, false), password);
         setPassword("");
         // The account subscription decides which layout and profiles to show.
         if (credentials.user) setMode(null);
@@ -106,7 +109,7 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
   const choosing = !recovery && Boolean(library);
   const roles: Role[] = mode === "duo" ? ["me", "partner"] : ["me"];
   const title = choosing ? "Кто смотрит?" : recovery ? "Новый пароль" : setup ? "Создать аккаунт" : "Войти";
-  const text = choosing ? "" : recovery ? "Отправим ссылку для восстановления доступа."
+  const text = choosing ? "" : recovery ? "Восстановление по почте доступно только для старых аккаунтов с реальным адресом."
     : setup ? "" : "Войдите, чтобы открыть свою библиотеку на этом устройстве.";
 
   return (
@@ -159,16 +162,18 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
                 У меня есть приглашение
               </label>
             )}
-            {setup && <Field label="Имя профиля" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />}
+            {setup && <Field label="Имя профиля" value={name} onChange={(e) => setName(e.target.value)} maxLength={58} required />}
             {setup && join && <Field label="Код приглашения" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} required />}
-            {(!setup || !session.user) && <Field label="Почта" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />}
+            {(!setup || !session.user) && <Field label={recovery ? "Почта старого аккаунта" : "Никнейм"} placeholder={recovery ? "" : "@nukizy"} type={recovery ? "email" : "text"} autoCapitalize="none" spellCheck={false} autoComplete={recovery ? "email" : "username"} value={email} onChange={(e) => setEmail(e.target.value)} required />}
             {!recovery && (!setup || !session.user) && <Field label="Пароль" type="password" autoComplete={setup ? "new-password" : "current-password"}
               minLength={setup ? 6 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required />}
+            {setup && !session.user && <Field label="Повторите пароль" type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />}
+            {setup && !session.user && <p className="text-sm text-muted">Никнейм · 3–20 латинских букв, цифр или _. Сохраните пароль в менеджере паролей. У аккаунтов без почты нет сброса пароля по ссылке.</p>}
             <Button type="submit" className="h-12 w-full" disabled={busy}>
               {busy ? "Подождите…" : recovery ? "Отправить ссылку" : setup ? (join ? "Присоединиться" : "Создать библиотеку") : "Войти"}
             </Button>
-            {setup && session.user && <Button variant="ghost" className="w-full" type="button" disabled={busy} onClick={() => void switchAccount()}>Войти с другой почтой</Button>}
-            {!setup && !recovery && <Link href="/forgot" className="block text-sm font-semibold text-accent">Забыли пароль?</Link>}
+            {setup && session.user && <Button variant="ghost" className="w-full" type="button" disabled={busy} onClick={() => void switchAccount()}>Сменить аккаунт</Button>}
+            {!setup && !recovery && <Link href="/forgot" className="block text-sm font-semibold text-accent">Восстановить старый аккаунт по почте</Link>}
           </form>
         )}
         {error && <p role="alert" className="text-sm text-love">{error}</p>}

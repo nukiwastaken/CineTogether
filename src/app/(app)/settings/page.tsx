@@ -11,7 +11,37 @@ import { useLibrary } from "@/lib/store";
 type ApiError = { code?: string; message?: string };
 function message(error: unknown) { return typeof error === "object" && error && "message" in error ? String((error as ApiError).message ?? "Не удалось обратиться к системному хранилищу ключей.") : "Не удалось обратиться к системному хранилищу ключей."; }
 export default function SettingsPage() {
-  const { toast, cloud } = useLibrary();
+  const { cloud } = useLibrary();
+  return <Page>
+    {cloud && <LocalImport />}
+    {process.env.CINETOGETHER_FAMILY === "1" ? <CatalogConnection /> : <PersonalApiSettings />}
+    <section id="help" className="mt-6 max-w-2xl rounded-3xl border border-line bg-card p-5 sm:p-7"><h2 className="font-serif text-2xl">Справка и атрибуция</h2><p className="mt-2 text-sm text-muted">{cloud ? "В десктопном приложении можно экспортировать резервную копию через меню File." : "Создавайте резервные копии в меню File. Данные хранятся на этом устройстве."}</p><img src="/tmdb.svg" width={82} height={30} alt="TMDB" className="mt-4"/><p className="mt-2 text-xs text-muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></section>
+  </Page>;
+}
+
+function CatalogConnection() {
+  const [status, setStatus] = useState<"idle" | "checking" | "online" | "offline">("idle");
+  async function check() {
+    setStatus("checking");
+    try {
+      await invoke("tmdb_test", { key: null });
+      setStatus("online");
+    } catch {
+      setStatus("offline");
+    }
+  }
+  return <section className="mt-6 max-w-2xl rounded-3xl border border-line bg-card p-5 sm:p-7">
+    <h2 className="font-serif text-2xl">Каталог</h2>
+    <Button className="mt-4" variant="ghost" disabled={status === "checking"} onClick={() => void check()}>
+      {status === "checking" ? "Проверяем…" : "Проверить соединение"}
+    </Button>
+    {status === "online" && <p role="status" className="mt-3 text-sm text-good">Каталог доступен.</p>}
+    {status === "offline" && <p role="status" className="mt-3 text-sm text-muted">Каталог временно недоступен. Попробуйте позже.</p>}
+  </section>;
+}
+
+function PersonalApiSettings() {
+  const { toast } = useLibrary();
   const [configured, setConfigured] = useState(false);
   const [embedded, setEmbedded] = useState(false);
   const [key, setKey] = useState("");
@@ -86,8 +116,7 @@ export default function SettingsPage() {
       setOperation(null);
     }
   }
-  return <Page>
-    {cloud && <LocalImport />}
+  return <>
     <p className="text-xs uppercase tracking-[0.18em] text-faint">Настройки · API</p><h1 className="mt-2 font-serif text-4xl sm:text-5xl">TMDB</h1>
     <p className="mt-3 max-w-2xl text-muted">{embedded
       ? "Каталог использует ключ, встроенный в эту семейную сборку."
@@ -112,8 +141,7 @@ export default function SettingsPage() {
       <p className="mt-5 text-xs leading-relaxed text-faint">Ключ передаётся только Rust-командам и используется для запросов к api.themoviedb.org. Он не включается в JavaScript, файлы библиотеки или логи.</p>
     </section>
     {!embedded && operation !== "load" && <section className="mt-6 max-w-2xl rounded-3xl border border-line bg-card p-5 sm:p-7"><h2 className="font-serif text-2xl">Получить личный ключ</h2><p className="mt-2 text-sm text-muted">Зарегистрируйтесь в TMDB, откройте настройки API и запросите ключ для личного приложения.</p><button onClick={()=>{ const url = "https://www.themoviedb.org/settings/api"; if (isTauri()) void openUrl(url).catch(() => setError("Не удалось открыть браузер.")); else window.open(url, "_blank", "noopener,noreferrer"); }} className="mt-4 text-sm font-semibold text-accent">Открыть настройки TMDB ↗</button></section>}
-    <section id="help" className="mt-6 max-w-2xl rounded-3xl border border-line bg-card p-5 sm:p-7"><h2 className="font-serif text-2xl">Справка и атрибуция</h2><p className="mt-2 text-sm text-muted">{cloud ? "В десктопном приложении можно экспортировать резервную копию через меню File." : "Создавайте резервные копии в меню File. Данные хранятся на этом устройстве."}</p><img src="/tmdb.svg" width={82} height={30} alt="TMDB" className="mt-4"/><p className="mt-2 text-xs text-muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></section>
-  </Page>;
+  </>;
 }
 
 function LocalImport() {

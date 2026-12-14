@@ -37,11 +37,11 @@ export function firebase() {
 export function firebaseError(error: unknown): string {
   const code = typeof error === "object" && error && "code" in error ? error.code : "";
   switch (code) {
-    case "auth/invalid-email": return "Проверьте адрес почты.";
+    case "auth/invalid-email": return "Проверьте никнейм или адрес почты.";
     case "auth/invalid-credential":
     case "auth/wrong-password":
-    case "auth/user-not-found": return "Проверьте почту и пароль.";
-    case "auth/email-already-in-use": return "Для этой почты уже есть аккаунт. Войдите в него.";
+    case "auth/user-not-found": return "Проверьте никнейм и пароль.";
+    case "auth/email-already-in-use": return "Этот никнейм занят. Выберите другой или войдите.";
     case "auth/weak-password": return "Выберите пароль длиной от 6 символов.";
     case "auth/too-many-requests": return "Слишком много попыток. Попробуйте позже.";
     case "auth/network-request-failed":

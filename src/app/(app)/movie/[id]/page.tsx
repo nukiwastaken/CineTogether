@@ -111,7 +111,7 @@ export default function MoviePage() {
     return (
       <Page>
         <EmptyState
-          title={keyError ? "Каталог не подключён" : waiting && !missing ? "Открываем карточку" : "Такого фильма нет"}
+          title={keyError ? "Каталог временно недоступен" : waiting && !missing ? "Открываем карточку" : "Такого фильма нет"}
           text={keyError ? tmdbErrorText(keyError) : waiting && !missing ? "Запрашиваем TMDB." : "Возможно, ссылка устарела."}
           action={<Link href="/search" className={buttonClass()}>К поиску</Link>}
         />

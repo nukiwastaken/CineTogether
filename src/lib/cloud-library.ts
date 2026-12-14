@@ -1,6 +1,8 @@
+import { mediaRequest, useSupabase } from "./profile-media";
+import { parseLabel, profileLabel } from "./account-name";
 import type { User } from "firebase/auth";
 import {
-  arrayRemove, arrayUnion, collection, doc, onSnapshot, runTransaction,
+  arrayRemove, arrayUnion, collection, doc, getDocFromServer, onSnapshot, runTransaction,
   serverTimestamp, setDoc, writeBatch, type DocumentData,
 } from "firebase/firestore";
 import { getBlob, ref, uploadString } from "firebase/storage";
@@ -61,7 +63,7 @@ export async function provisionLibrary(user: User, name: string, mode: LibraryMo
       tx.set(library, { mode, ownerUid: user.uid, partnerUid: null, inviteId: null, tonightId: null });
     }
     tx.set(account, { libraryId: library.id });
-    tx.set(doc(library, "profiles", user.uid), { ...emptyProfile, name });
+    tx.set(doc(library, "profiles", user.uid), { ...emptyProfile, name: profileLabel(name, user.email) });
   });
 }
 
@@ -95,10 +97,11 @@ export function watchLibrary(id: string, uid: string, receive: (data: CloudLibra
 
   function imageUrl(path?: string | null) {
     const storage = firebase().storage;
-    if (!path || !storage) return Promise.resolve(null);
+    if (!path || (!storage && !useSupabase)) return Promise.resolve(null);
     const cached = media.get(path);
     if (cached) return cached;
-    const loading = getBlob(ref(storage, path), 1024 * 1024).then((blob) => {
+    const file = useSupabase ? mediaRequest(path, "GET").then(r => r.blob()) : getBlob(ref(storage!, path), 1024 * 1024);
+    const loading = file.then((blob) => {
       if (disposed) return null;
       const url = URL.createObjectURL(blob);
       mediaUrls.set(path, url);
@@ -118,14 +121,15 @@ export function watchLibrary(id: string, uid: string, receive: (data: CloudLibra
     const tasks = rawProfiles.map(async ([profileUid, data]) => {
       const role = profileUid === ownerUid ? "me" : profileUid === partnerUid ? "partner" : null;
       if (!role) return;
-      names[role] = data.name;
+      const { name, username } = parseLabel(data.name);
+      names[role] = name;
       profiles[role] = {
-        status: data.status, favoriteIds: data.favoriteIds,
+        username, status: data.status, favoriteIds: data.favoriteIds,
         avatar: mediaUrls.get(data.avatar ?? "") ?? null,
         banner: mediaUrls.get(data.banner ?? "") ?? null,
       };
       const [avatar, banner] = await Promise.all([imageUrl(data.avatar), imageUrl(data.banner)]);
-      profiles[role] = { status: data.status, favoriteIds: data.favoriteIds, avatar, banner };
+      profiles[role] = { username, status: data.status, favoriteIds: data.favoriteIds, avatar, banner };
     });
     const entries = Object.fromEntries(rawEntries.map(([entryId, data]) => {
       const scores: Entry["scores"] = {};
@@ -187,17 +191,34 @@ export function watchLibrary(id: string, uid: string, receive: (data: CloudLibra
 
 export async function writeProfile(id: string, uid: string, name: string, profile: LocalProfile) {
   const storage = firebase().storage;
-  const patch: ProfileDocument = { name, status: profile.status, favoriteIds: profile.favoriteIds };
-  await Promise.all((["avatar", "banner"] as const).map(async (kind) => {
-    const image = profile[kind];
-    if (image === "") patch[kind] = null;
-    if (!image?.startsWith("data:")) return;
-    if (!storage) throw new Error("Для загрузки изображений подключите Cloud Storage в Firebase.");
-    const path = `profiles/${id}/${uid}/${kind}/${randomId()}`;
-    await uploadString(ref(storage, path), image, "data_url");
-    patch[kind] = path;
-  }));
-  await setDoc(doc(libraryRef(id), "profiles", uid), patch, { merge: true });
+  const patch: ProfileDocument = { name: profileLabel(name, firebase().auth.currentUser?.email), status: profile.status, favoriteIds: profile.favoriteIds };
+  const target = doc(libraryRef(id), "profiles", uid);
+  const kinds = ["avatar", "banner"] as const;
+  const changed = kinds.filter(kind => profile[kind] === "" || profile[kind]?.startsWith("data:"));
+  const previous = useSupabase && changed.length ? (await getDocFromServer(target)).data() : null;
+  const uploaded: string[] = [];
+  const remove = (path: string) => mediaRequest(path, "DELETE").catch(() => undefined);
+  try {
+    for (const kind of changed) {
+      const image = profile[kind];
+      if (!image) { patch[kind] = null; continue; }
+      const path = ["profiles", id, uid, kind, randomId()].join("/");
+      if (useSupabase) {
+        const bytes = Uint8Array.from(atob(image.split(",")[1]), c => c.charCodeAt(0));
+        await mediaRequest(path, "POST", new Blob([bytes], { type: "image/webp" }));
+        uploaded.push(path);
+      } else {
+        if (!storage) throw new Error("Хранилище изображений не подключено.");
+        await uploadString(ref(storage, path), image, "data_url");
+      }
+      patch[kind] = path;
+    }
+    await setDoc(target, patch, { merge: true });
+  } catch (error) {
+    await Promise.all(uploaded.map(remove));
+    throw error;
+  }
+  if (previous) await Promise.all(changed.map(kind => previous[kind] && remove(previous[kind])));
 }
 
 export function patchEntry(id: string, movieId: string, patch: DocumentData) {

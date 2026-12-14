@@ -151,11 +151,14 @@ export function useRememberMovies() {
 }
 
 export function tmdbErrorText(code: TmdbErrorCode) {
+  if (process.env.CINETOGETHER_FAMILY === "1") {
+    return code ? "Каталог временно недоступен. Попробуйте ещё раз позже." : "";
+  }
   if (code === "missing_key") return "Добавьте личный TMDB API Key в настройках приложения. Библиотека и коллекции работают локально без него.";
   if (code === "rejected") return "TMDB отклонил ключ. Проверьте API Key в настройках приложения.";
   if (code === "rate_limited") return "Лимит TMDB исчерпан. Подождите немного и попробуйте снова.";
   if (code === "timeout") return "TMDB не ответил вовремя. Проверьте подключение и попробуйте снова.";
-  if (code === "keychain") return "Связка ключей macOS недоступна. Проверьте настройки доступа.";
+  if (code === "keychain") return "Системное хранилище ключей недоступно. Проверьте настройки доступа.";
   if (code === "upstream") return "TMDB сейчас не отвечает. Попробуйте ещё раз через минуту.";
   return "";
 }
