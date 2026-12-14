@@ -27,6 +27,10 @@ jobs:
       APPLE_SIGNING_IDENTITY: "-"
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+        env:
+          GIT_DEFAULT_HASH: sha256
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -41,7 +45,7 @@ jobs:
           [[ "$NEXT_PUBLIC_FIREBASE_PROJECT_ID" != demo-* ]]
       - run: npm ci
       - run: npm run typecheck
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run desktop:build
       - run: npm run verify:bundle -- src-tauri/target/release/bundle/macos/CineTogether.app
       - uses: actions/upload-artifact@v6
