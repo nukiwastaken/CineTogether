@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function library(id) { return /databases/$(database)/documents/libraries/$(id); }
+    function account(id) { return /databases/$(database)/documents/users/$(id); }
+    function invite(code) { return /databases/$(database)/documents/invites/$(code); }
+    function belongs(data) {
+      return signedIn() && (data.ownerUid == uid() || data.partnerUid == uid());
+    }
+    function member(id) { return signedIn() && belongs(get(library(id)).data); }
+    function linkedAfter(id) { return getAfter(account(uid())).data.libraryId == id; }
+    function liveInvite(data) {
+      return data.acceptedBy == null && request.time < data.createdAt + duration.value(24, 'h');
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && uid() == userId;
+      allow create: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['libraryId'])
+        && request.resource.data.libraryId is string
+        && belongs(getAfter(library(request.resource.data.libraryId)).data);
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && code.matches('^[a-f0-9]{32}$')
+        && request.resource.data.keys().hasOnly(['libraryId', 'createdAt', 'acceptedBy'])
+        && request.resource.data.createdAt == request.time && request.resource.data.acceptedBy == null
+        && get(library(request.resource.data.libraryId)).data.ownerUid == uid()
+        && getAfter(library(request.resource.data.libraryId)).data.inviteId == code;
+      allow update: if signedIn() && liveInvite(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedBy'])
+        && request.resource.data.acceptedBy == uid()
+        && get(library(resource.data.libraryId)).data.partnerUid == null
+        && get(library(resource.data.libraryId)).data.inviteId == code
+        && getAfter(library(resource.data.libraryId)).data.partnerUid == uid()
+        && linkedAfter(resource.data.libraryId);
+    }
+
+    match /libraries/{id} {
+      allow get: if belongs(resource.data);
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+          'mode', 'ownerUid', 'partnerUid', 'inviteId', 'tonightId'
+        ])
+        && request.resource.data.ownerUid == uid() && request.resource.data.mode in ['solo', 'duo']
+        && request.resource.data.partnerUid == null && request.resource.data.inviteId == null
+        && request.resource.data.tonightId == null && linkedAfter(id);
+
+      function changesOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+      function issuesInvite() {
+        let code = request.resource.data.inviteId;
+        return resource.data.ownerUid == uid() && resource.data.partnerUid == null
+          && request.resource.data.mode == 'duo' && code is string && code.matches('^[a-f0-9]{32}$')
+          && code != resource.data.inviteId && changesOnly(['inviteId', 'mode'])
+          && getAfter(invite(code)).data.libraryId == id
+          && getAfter(invite(code)).data.createdAt == request.time;
+      }
+      function acceptsInvite() {
+        let code = resource.data.inviteId;
+        return resource.data.mode == 'duo' && resource.data.ownerUid != uid()
+          && resource.data.partnerUid == null && code is string && changesOnly(['partnerUid'])
+          && request.resource.data.partnerUid == uid()
+          && liveInvite(get(invite(code)).data)
+          && getAfter(invite(code)).data.acceptedBy == uid() && linkedAfter(id);
+      }
+      allow update: if signedIn() && (
+        (belongs(resource.data) && changesOnly(['tonightId'])
+          && (request.resource.data.tonightId == null || request.resource.data.tonightId is string))
+        || issuesInvite() || acceptsInvite()
+      );
+
+      match /profiles/{profileUid} {
+        function media(path, kind) {
+          return path == null || (path is string && path.matches(
+            '^profiles/' + id + '/' + profileUid + '/' + kind + '/[a-f0-9]{32}$'
+          ));
+        }
+        allow read: if member(id);
+        allow create, update: if signedIn() && uid() == profileUid
+          && belongs(getAfter(library(id)).data) && linkedAfter(id)
+          && request.resource.data.keys().hasOnly(['name', 'status', 'favoriteIds', 'avatar', 'banner'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+          && request.resource.data.status is string && request.resource.data.status.size() <= 160
+          && request.resource.data.favoriteIds is list && request.resource.data.favoriteIds.size() <= 100
+          && media(request.resource.data.get('avatar', null), 'avatar')
+          && media(request.resource.data.get('banner', null), 'banner');
+      }
+
+      match /entries/{movieId} {
+        function validEntry() {
+          let data = request.resource.data;
+          let scores = data.get('scores', {});
+          let mine = scores.get(uid(), null);
+          return data.keys().hasOnly([
+              'status', 'previousWatchStatus', 'favorite', 'addedAt', 'watchedAt', 'comment', 'scores', 'addedBy'
+            ])
+            && data.get('status', null) in [null, 'want', 'later', 'watched']
+            && data.get('previousWatchStatus', null) in [null, 'want', 'later']
+            && data.get('favorite', false) is bool && data.get('addedAt', 0) is number
+            && (data.get('watchedAt', null) == null || data.watchedAt is number)
+            && data.get('comment', '') is string && data.get('comment', '').size() <= 10000
+            && (mine == null || (mine is int && mine >= 1 && mine <= 10));
+        }
+        allow read, delete: if member(id);
+        allow create: if member(id) && validEntry()
+          && request.resource.data.get('addedBy', uid()) == uid()
+          && request.resource.data.get('scores', {}).keys().hasOnly([uid()]);
+        allow update: if member(id) && validEntry()
+          && (request.resource.data.get('addedBy', null) == resource.data.get('addedBy', null)
+            || (resource.data.get('addedBy', null) == null && request.resource.data.get('addedBy', null) == uid()))
+          && request.resource.data.get('scores', {}).diff(resource.data.get('scores', {})).affectedKeys().hasOnly([uid()]);
+      }
+
+      match /collections/{collectionId} {
+        allow read, delete: if member(id);
+        allow create, update: if member(id)
+          && request.resource.data.keys().hasOnly(['title', 'description', 'movieIds', 'createdAt'])
+          && request.resource.data.title is string && request.resource.data.title.size() <= 500
+          && request.resource.data.description is string && request.resource.data.description.size() <= 10000
+          && request.resource.data.movieIds is list && request.resource.data.createdAt is number;
+      }
+    }
+  }
+}

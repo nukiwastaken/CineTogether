@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "shortDescription": "Кинобиблиотека CineTogether",
+    "longDescription": "CineTogether — фильмы, сериалы, коллекции и общие вишлисты. Метаданные предоставлены TMDB."
+  }
+}

@@ -1,0 +1,17 @@
+node_modules
+.env
+.env.local
+.env*.local
+.tmdb-family-key
+.next
+out
+.DS_Store
+*.log
+tsconfig.tsbuildinfo
+
+dist
+src-tauri/target
+src-tauri/gen/schemas
+
+# Rich-text copies created when editing environment files on macOS
+.env*.rtf
