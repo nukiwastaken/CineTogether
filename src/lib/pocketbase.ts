@@ -47,6 +47,29 @@ export async function command<T = void>(action: string, body: FormData | Record<
   }
 }
 
+// A second viewer can confirm one rating without replacing the device session.
+export async function confirmViewerScore(library: string, movieId: string, username: string, password: string, score: number | null) {
+  if (!writable || !pb.realtime.isConnected) throw new Error("Нет связи с сервером.");
+  const viewer = new PocketBase(origin, new BaseAuthStore());
+  try {
+    const { record } = await viewer.collection("users").authWithPassword(username, password, {
+      signal: AbortSignal.timeout(12000),
+    });
+    if (record.library !== library || record.id === pb.authStore.record?.id || record.username !== username) {
+      throw new Error("Выберите второй профиль этой библиотеки.");
+    }
+    if (!writable || !pb.realtime.isConnected || pb.authStore.record?.library !== library) {
+      throw new Error("Библиотека недоступна. Откройте её заново.");
+    }
+    await viewer.send("/api/cine/entry", {
+      method: "POST", body: { library, movieId, score }, signal: AbortSignal.timeout(20000),
+    });
+    window.dispatchEvent(new Event("cine:reload"));
+  } finally {
+    viewer.authStore.clear();
+  }
+}
+
 let vault = Promise.resolve();
 function persist(token: string) {
   if (!isTauri()) return Promise.resolve();

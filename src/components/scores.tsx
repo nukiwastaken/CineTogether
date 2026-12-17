@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import { cloudError, confirmViewerScore } from "@/lib/pocketbase";
 import { cn } from "@/lib/cn";
 import { formatScore, jointScore } from "@/lib/format";
 import { useLibrary } from "@/lib/store";
 import type { Role } from "@/lib/types";
-import { Avatar } from "./ui";
+import { Avatar, Button, Field } from "./ui";
 
 function ScoreScale({ value, onChange, label }: { value?: number; onChange: (next?: number) => void; label: string }) {
   return (
@@ -31,12 +33,54 @@ function ScoreScale({ value, onChange, label }: { value?: number; onChange: (nex
   );
 }
 
+function SecondViewerScore({ movieId, username, value, library }: {
+  movieId: string; username: string; value?: number; library: string;
+}) {
+  const [selected, setSelected] = useState<number | null | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const { toast } = useLibrary();
+  if (selected === undefined) {
+    return <ScoreScale label={`Оценка, @${username}`} value={value}
+      onChange={next => setSelected(next ?? null)} />;
+  }
+  return <form className="space-y-3" onSubmit={async event => {
+    event.preventDefault();
+    if (busy) return;
+    const field = event.currentTarget.elements.namedItem("password") as HTMLInputElement;
+    setBusy(true);
+    setError("");
+    try {
+      const request = confirmViewerScore(library, movieId, username, field.value, selected);
+      field.value = "";
+      await request;
+      setSelected(undefined);
+      toast(selected === null ? "Оценка снята" : "Оценка сохранена");
+    } catch (cause) {
+      setError(cloudError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }}>
+    <Field name="password" type="password" required autoFocus autoComplete="off" disabled={busy}
+      label={`Пароль @${username} для подтверждения оценки`} />
+    {error && <p role="alert" className="text-sm text-love">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={busy}>{selected === null ? "Снять оценку" : `Поставить ${selected}/10`}</Button>
+      <Button type="button" disabled={busy} variant="ghost" onClick={() => {
+        setSelected(undefined);
+        setError("");
+      }}>Отмена</Button>
+    </div>
+  </form>;
+}
+
 export function CoupleScores({ movieId }: { movieId: string }) {
-  const { entries, names, active, setScore, hasPartner, cloud } = useLibrary();
+  const { entries, names, active, setScore, hasPartner, cloud, profiles, other } = useLibrary();
   const scores = entries[movieId]?.scores ?? {};
   const joint = jointScore(scores);
   const filled = [scores.me, scores.partner].filter((score) => score != null).length;
-  const rows: Role[] = hasPartner ? ["me", "partner"] : [active];
+  const rows: Role[] = hasPartner ? [active, other] : [active];
 
   return (
     <div className="grid items-center gap-6 md:grid-cols-[1fr_150px]">
@@ -44,7 +88,7 @@ export function CoupleScores({ movieId }: { movieId: string }) {
         {rows.map((role) => (
           <div key={role}>
             <div className="mb-2 flex items-center gap-2">
-              <Avatar name={names[role]} role={role} size="sm" />
+              <Avatar name={names[role]} role={role} src={profiles?.[role]?.avatar} size="sm" />
               <div>
                 <p className="text-sm font-semibold">
                   {names[role]}
@@ -53,7 +97,12 @@ export function CoupleScores({ movieId }: { movieId: string }) {
                 <p className="text-xs text-faint">{scores[role] != null ? `${formatScore(scores[role])}/10` : "пока нет"}</p>
               </div>
             </div>
-            {(!cloud || role === active) && <ScoreScale label={`Оценка, ${names[role]}`} value={scores[role]} onChange={(score) => setScore(movieId, role, score)} />}
+            {role === active || !cloud ? (
+              <ScoreScale label={`Оценка, ${names[role]}`} value={scores[role]} onChange={(score) => setScore(movieId, role, score)} />
+            ) : cloud.library && profiles?.[role]?.username ? (
+              <SecondViewerScore key={movieId + profiles[role].username} movieId={movieId}
+                library={cloud.library.id} username={profiles[role].username} value={scores[role]} />
+            ) : null}
           </div>
         ))}
       </div>

@@ -8,7 +8,20 @@ import { useLibrary } from "@/lib/store";
 import type { Movie } from "@/lib/types";
 import { Poster } from "./poster";
 import { ScoreLine } from "./scores";
-import { Ratings, StatusBadge } from "./ui";
+import { Avatar, Ratings, StatusBadge } from "./ui";
+
+export function AddedBy({ movieId }: { movieId: string }) {
+  const { cloud, names, profiles, hasPartner } = useLibrary();
+  const role = cloud?.library?.addedBy[movieId];
+  if (!hasPartner || !role) return null;
+  const name = names[role];
+  return (
+    <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted" title={name}>
+      <Avatar role={role} name={name} src={profiles?.[role]?.avatar} size="sm" />
+      <span className="truncate">Добавил <span className="font-medium text-ink">{name}</span></span>
+    </div>
+  );
+}
 
 function IconAction({
   label,
@@ -101,6 +114,7 @@ export function MovieCard({
           </p>
           {movie.genres.length ? <p className="mt-1 truncate text-xs text-muted">{movie.genres.slice(0, 2).join(" · ")}</p> : null}
           <Ratings movie={movie} className="mt-1.5" />
+          <AddedBy movieId={movie.id} />
           {note ? <p className="mt-1 text-[11px] text-faint">{note}</p> : null}
           {showScores ? (
             <div className="mt-1.5">
@@ -135,6 +149,7 @@ export function MovieCard({
         {movie.genres.length ? <p className="mt-1 text-xs text-muted">{movie.genres.join(" · ")}</p> : null}
         <Ratings movie={movie} className="mt-2" />
         {layout === "search" ? <p className="mt-2 line-clamp-2 text-sm text-muted">{movie.overview}</p> : null}
+        <AddedBy movieId={movie.id} />
         {note ? <p className="mt-1 text-xs text-faint">{note}</p> : null}
         {showScores ? (
           <div className="mt-2">

@@ -8,7 +8,7 @@ import { useParams } from "next/navigation";
 import { Bookmark, Check, ExternalLink, Heart, ListChecks, Play } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { MovieCard } from "@/components/movie-card";
+import { AddedBy, MovieCard } from "@/components/movie-card";
 import { Poster } from "@/components/poster";
 import { CoupleScores } from "@/components/scores";
 import { buttonClass, EmptyState, Page, Ratings } from "@/components/ui";
@@ -140,6 +140,7 @@ export default function MoviePage() {
             <p className="mt-3 text-sm text-faint">
               {movie.runtime} · {movie.genres.join(" · ")}
             </p>
+            <AddedBy movieId={movie.id} />
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink/90">{movie.overview}</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" onClick={() => addToWishlist(movie.id)} className={buttonClass(entry?.status === "want" || entry?.status === "later" ? "quiet" : "primary")}>

@@ -9,6 +9,7 @@ export type CloudLibrary = Pick<Persisted, "active" | "names" | "profiles" | "to
   hasPartner: boolean;
   canInvite: boolean;
   revision: number;
+  addedBy: Record<string, Role | undefined>;
 };
 
 export function randomId() {
@@ -57,26 +58,36 @@ export function watchLibrary(id: string, uid: string, receive: (data: CloudLibra
         );
         const owner = profiles.find(p=>p.slot==="owner")!;
         const partner = profiles.find(p=>p.slot==="partner");
-        if (!owner || (owner.user!==uid && partner?.user!==uid)) throw new Error("Нет доступа к библиотеке.");
-        const active: Role = owner.user===uid ? "me" : "partner";
+        if (!owner) throw new Error("Нет доступа к библиотеке.");
+        const roleOf = (user: string): Role | undefined => {
+          if (user === owner.user) return "me";
+          if (partner && user === partner.user) return "partner";
+        };
+        const active = roleOf(uid);
+        if (!active) throw new Error("Нет доступа к библиотеке.");
         const data: CloudLibrary = {
           id, active, revision:meta.revision, mode:meta.mode, tonightId:meta.tonightId || null,
           names:{me:owner.name,partner:partner?.name ?? "Второй профиль"},
-          profiles:{}, entries:{}, hasPartner:!!partner, canInvite:active==="me" && !partner,
+          profiles:{}, entries:{}, addedBy:{}, hasPartner:!!partner, canInvite:active==="me" && !partner,
           collections:collections.sort((a,b)=>b.createdAt-a.createdAt || a.clientId.localeCompare(b.clientId))
             .map(c=>({id:c.clientId,title:c.title,description:c.description,movieIds:c.movieIds ?? []}))
         };
         const scores = new Map<string,Entry["scores"]>();
         for (const r of ratings) {
+          const role = roleOf(r.user);
+          if (!role) continue;
           const values: Entry["scores"] = scores.get(r.entry) ?? {};
-          values[r.user===owner.user?"me":"partner"] = r.score;
+          values[role] = r.score;
           scores.set(r.entry,values);
         }
-        for (const row of entries) data.entries[row.titleId] = {
-          status:row.status || null, previousWatchStatus:row.previousWatchStatus || null,
-          favorite:row.favorite, addedAt:row.addedAt, watchedAt:row.watchedAt || undefined,
-          comment:row.comment, scores:scores.get(row.id) ?? {}
-        };
+        for (const row of entries) {
+          data.addedBy[row.titleId] = roleOf(row.addedBy);
+          data.entries[row.titleId] = {
+            status:row.status || null, previousWatchStatus:row.previousWatchStatus || null,
+            favorite:row.favorite, addedAt:row.addedAt, watchedAt:row.watchedAt || undefined,
+            comment:row.comment, scores:scores.get(row.id) ?? {}
+          };
+        }
         for (const p of profiles) data.profiles![p.slot==="owner"?"me":"partner"] = {
           username:p.username, status:p.status, favoriteIds:p.favoriteIds ?? [],
           avatar:await media.get(p,"avatar",signal), banner:await media.get(p,"banner",signal)

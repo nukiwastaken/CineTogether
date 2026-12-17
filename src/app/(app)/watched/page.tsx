@@ -4,6 +4,7 @@ import Link from "next/link";
 import { formatDate, formatScore, jointScore, titlesCount } from "@/lib/format";
 import { tmdbErrorText, useResolvedMovies } from "@/lib/movies";
 import { useLibrary } from "@/lib/store";
+import { AddedBy } from "@/components/movie-card";
 import { Poster } from "@/components/poster";
 import { buttonClass, EmptyState, Page, StatusBadge } from "@/components/ui";
 
@@ -40,6 +41,7 @@ export default function WatchedPage() {
                   {movie.original} · {movie.year}
                   {entry?.watchedAt ? ` · смотрели ${formatDate(entry.watchedAt)}` : ""}
                 </p>
+                <AddedBy movieId={movie.id} />
                 <p className="mt-3 text-sm">
                   <span className="text-muted">{names.me}: </span>
                   <b className="tabular-nums">{formatScore(entry?.scores.me)}/10</b>

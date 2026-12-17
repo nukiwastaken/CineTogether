@@ -106,7 +106,7 @@ export default function WishlistPage() {
       ) : (
         <div className="mt-6 space-y-3">
           {movies.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} layout="row" note={`добавили ${ago(entries[movie.id]?.addedAt ?? Date.now())}`} />
+            <MovieCard key={movie.id} movie={movie} layout="row" note={ago(entries[movie.id]?.addedAt ?? Date.now())} />
           ))}
         </div>
       )}
