@@ -8,7 +8,7 @@ import { catalogFetch } from "@/lib/api";
 import { useRememberMovies, useResolvedMovies, tmdbErrorText, type TmdbErrorCode } from "@/lib/movies";
 import { cloudError } from "@/lib/pocketbase";
 import { useLibrary } from "@/lib/store";
-import type { LocalProfile, Movie, Role } from "@/lib/types";
+import type { Kind, LocalProfile, Movie, Role } from "@/lib/types";
 
 const empty: LocalProfile = { status: "", avatar: null, banner: null, favoriteIds: [] };
 async function decode(file: File) {
@@ -34,22 +34,9 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
   const [error, setError] = useState("");
   const [crop, setCrop] = useState<ImageBitmap | null>(null);
   const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Movie[]>([]);
-  const [catalogError, setCatalogError] = useState<TmdbErrorCode>("");
-  const remember = useRememberMovies();
-  const { movies } = useResolvedMovies(editing ? draft.favoriteIds : profile.favoriteIds);
+  const [picker, setPicker] = useState<Kind | null>(null);
+  const { movies } = useResolvedMovies(profile.favoriteIds);
   useEffect(() => () => crop?.close(), [crop]);
-  useEffect(() => {
-    setResults([]); setCatalogError("");
-    if (!editing || query.trim().length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => { void catalogFetch(`/api/tmdb/search?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal }).then(r => r.json()).then((data: { movies?: Movie[]; error?: TmdbErrorCode }) => {
-      if (controller.signal.aborted) return;
-      setCatalogError(data.error ?? ""); setResults(data.movies ?? []); remember(data.movies ?? []);
-    }).catch(() => { if (!controller.signal.aborted) setCatalogError("upstream"); }); }, 280);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [editing, query, remember]);
   async function loadImage(file: File, kind: "avatar" | "banner") {
     setBusy(true); setError("");
     try {
@@ -71,7 +58,7 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
     <div className="overflow-hidden rounded-3xl border border-line bg-card">
       <div className="aspect-[4/1] bg-gradient-to-br from-card-2 to-elev">{profile.banner && <img src={profile.banner} alt="Баннер профиля" className="size-full object-cover" />}</div>
       <div className="relative flex flex-wrap items-end justify-between gap-4 p-5"><div className="-mt-12"><div className="w-fit rounded-full border-4 border-card"><Avatar name={name} role={role} src={profile.avatar} size="lg" /></div><h1 className="mt-2 font-serif text-4xl">{name}</h1>{profile.username && <p className="mt-1 text-base text-muted">@{profile.username}</p>}<p className="mt-1 text-muted">{profile.status}</p></div>
-        {editable && !editing && <Button variant="ghost" onClick={() => { setDraft(profile); setName(name); setError(""); setEditing(true); }}>Редактировать профиль</Button>}
+        {editable && !editing && !picker && <Button variant="ghost" onClick={() => { setDraft(profile); setName(name); setError(""); setEditing(true); }}>Редактировать профиль</Button>}
       </div>
     </div>
     {hasPartner && <div className="mt-4 flex gap-5 text-sm text-accent-fg"><Link href="/profile">Мой профиль</Link><Link href="/profile/partner">Второй профиль</Link></div>}
@@ -81,9 +68,8 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
       setBusy(true);
       setError("");
       try {
-        await onSave(displayName.trim(), draft);
+        await onSave(displayName.trim(), { ...draft, favoriteIds: profile.favoriteIds });
         setEditing(false);
-        setQuery("");
       } catch (cause) {
         setError(cloudError(cause));
       } finally {
@@ -94,13 +80,116 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
       <Field label="Статус" value={draft.status} maxLength={160} onChange={e => setDraft(d => ({ ...d, status: e.target.value }))} />
       <div className="grid gap-3 sm:grid-cols-2">{(["avatar", "banner"] as const).map(kind => <div key={kind} className="min-w-0 rounded-2xl bg-card-2 p-3">{draft[kind] && <img src={draft[kind]} alt="Предпросмотр" className="mb-2 max-h-24 rounded-lg" />}<label className="block text-sm">{kind === "avatar" ? "Аватар" : "Баннер"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full text-xs" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void loadImage(file, kind); }} /></label>{draft[kind] && <button type="button" className="mt-2 text-xs underline" onClick={() => setDraft(d => ({ ...d, [kind]: synced ? "" : null }))}>Удалить</button>}</div>)}</div>
       {crop && <BannerCropper image={crop} onCancel={() => setCrop(null)} onApply={banner => { setDraft(d => ({ ...d, banner })); setCrop(null); }} />}
-      <Field label="Найти фильм или сериал для избранного профиля" value={query} onChange={e => setQuery(e.target.value)} />
-      {catalogError && <p className="text-sm text-muted">{tmdbErrorText(catalogError)}</p>}
-      <div className="max-h-48 overflow-auto">{[...new Map([...movies, ...results].map(movie => [movie.id,movie])).values()].map(movie => <label key={movie.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={draft.favoriteIds.includes(movie.id)} onChange={() => setDraft(d => ({ ...d, favoriteIds: d.favoriteIds.includes(movie.id) ? d.favoriteIds.filter(id => id !== movie.id) : [...d.favoriteIds, movie.id].slice(0,100) }))} />{movie.title}</label>)}</div>
       {error && <p role="alert" className="text-sm text-love">{error}</p>}
-      <div className="flex gap-2"><Button type="submit" disabled={!displayName.trim() || busy || Boolean(crop)}>Сохранить</Button><Button type="button" variant="ghost" onClick={() => { setCrop(null); setEditing(false); setQuery(""); }}>Отмена</Button></div>
+      <div className="flex gap-2"><Button type="submit" disabled={!displayName.trim() || busy || Boolean(crop)}>Сохранить</Button><Button type="button" variant="ghost" onClick={() => { setCrop(null); setEditing(false); }}>Отмена</Button></div>
     </form>}
-    <h2 className="mt-8 font-serif text-3xl">Избранное профиля</h2>
-    {movies.length ? <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">{movies.map(movie => <MovieCard key={movie.id} movie={movie} />)}</div> : <p className="mt-3 text-muted">Добавьте фильмы или сериалы в редакторе профиля.</p>}
+    {(["movie", "series"] as const).map(kind => {
+      const films = kind === "movie";
+      const items = movies.filter(movie => movie.kind === kind);
+      const prefix = films ? "m-" : "t-";
+      const ids = profile.favoriteIds.filter(id => id.startsWith(prefix));
+      return <section key={kind} className="mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-serif text-3xl">{films ? "Избранные фильмы" : "Избранные сериалы"}</h2>
+          {editable && !editing && !picker && <Button variant="ghost" onClick={() => setPicker(kind)}>
+            {films ? "Добавить фильм" : "Добавить сериал"}
+          </Button>}
+        </div>
+        {picker === kind && editable && <FavoritePicker kind={kind} ids={ids} items={items}
+          remaining={100 - profile.favoriteIds.length + ids.length}
+          onCancel={() => setPicker(null)}
+          onSave={async selected => {
+            const kept = profile.favoriteIds.filter(id => !id.startsWith(prefix) || selected.includes(id));
+            const added = selected.filter(id => !kept.includes(id));
+            await onSave(name, { ...profile, favoriteIds: [...kept, ...added] });
+            setPicker(null);
+          }} />}
+        {items.length > 0 && <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {items.map(movie => <MovieCard key={movie.id} movie={movie} />)}
+        </div>}
+        {!ids.length && picker !== kind && <p className="mt-3 text-muted">
+          {films ? "Пока нет избранных фильмов." : "Пока нет избранных сериалов."}
+        </p>}
+      </section>;
+    })}
   </Page>;
+}
+
+function FavoritePicker({ kind, ids, items, remaining, onCancel, onSave }: {
+  kind: Kind;
+  ids: string[];
+  items: Movie[];
+  remaining: number;
+  onCancel: () => void;
+  onSave: (ids: string[]) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState(ids);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Movie[]>([]);
+  const [catalogError, setCatalogError] = useState<TmdbErrorCode>("");
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const remember = useRememberMovies();
+  const { movies } = useResolvedMovies(selected);
+  const term = query.trim();
+
+  useEffect(() => {
+    setResults([]);
+    setCatalogError("");
+    setSearching(term.length >= 2);
+    if (term.length < 2) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await catalogFetch(`/api/tmdb/search?kind=${kind}&q=${encodeURIComponent(term)}`, { signal });
+        const data: { movies?: Movie[]; error?: TmdbErrorCode } = await response.json();
+        if (signal.aborted) return;
+        const found = (data.movies ?? []).filter(movie => movie.kind === kind);
+        setCatalogError(data.error ?? "");
+        setResults(found);
+        remember(found);
+      } catch {
+        if (!signal.aborted) setCatalogError("upstream");
+      } finally {
+        if (!signal.aborted) setSearching(false);
+      }
+    }, 280);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [term, kind, remember]);
+
+  const choices = new Map([...results, ...movies, ...items].map(movie => [movie.id, movie]));
+  const full = selected.length >= remaining;
+  return <div className="mt-4 max-w-2xl space-y-4 rounded-3xl border border-line bg-card p-5">
+    <Field autoFocus label={kind === "movie" ? "Найти фильм" : "Найти сериал"}
+      value={query} disabled={busy} onChange={event => setQuery(event.target.value)} />
+    {searching && <p className="text-sm text-muted">Ищем…</p>}
+    {catalogError && <p role="alert" className="text-sm text-love">{tmdbErrorText(catalogError)}</p>}
+    {!searching && !catalogError && term.length >= 2 && !results.length &&
+      <p className="text-sm text-muted">Ничего не найдено</p>}
+    <div className="max-h-60 overflow-auto">
+      {[...choices.values()].map(movie => {
+        const checked = selected.includes(movie.id);
+        return <label key={movie.id} className="flex items-center gap-2 py-2 text-sm">
+          <input type="checkbox" checked={checked} disabled={busy || (!checked && full)}
+            onChange={() => setSelected(current => checked
+              ? current.filter(id => id !== movie.id) : [...current, movie.id])} />
+          {movie.title} {movie.year > 0 && <span className="text-muted">{movie.year}</span>}
+        </label>;
+      })}
+    </div>
+    {full && <p className="text-sm text-muted">В избранном может быть до 100 фильмов и сериалов вместе.</p>}
+    {error && <p role="alert" className="text-sm text-love">{error}</p>}
+    <div className="flex gap-2">
+      <Button disabled={busy || selected.length > remaining} onClick={async () => {
+        setBusy(true);
+        setError("");
+        try { await onSave(selected); }
+        catch (cause) { setError(cloudError(cause)); }
+        finally { setBusy(false); }
+      }}>Сохранить</Button>
+      <Button variant="ghost" disabled={busy} onClick={onCancel}>Отмена</Button>
+    </div>
+  </div>;
 }

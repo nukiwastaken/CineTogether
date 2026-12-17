@@ -28,6 +28,16 @@ try {
   await post(a,"profile",form);
   const profile=(await all("profiles"))[0];
   assert.ok(profile.avatar && profile.banner);
+  const favorites = new FormData();
+  for (const key of ["library","name","status"]) favorites.set(key,form.get(key));
+  for (const ids of [["m-1","t-1"],["t-1"],[]]) {
+    favorites.set("favorites",JSON.stringify(ids));
+    await post(a,"profile",favorites);
+    const updated = (await all("profiles"))[0];
+    assert.deepEqual(updated.favoriteIds,ids);
+    assert.equal(updated.avatar,profile.avatar);
+    assert.equal(updated.banner,profile.banner);
+  }
   for(const field of ["avatar","banner"]){
     for(const [pb,ok] of [[a,true],[b,false],[null,false]]){
       const token=pb?await pb.files.getToken():"";

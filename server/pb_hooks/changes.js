@@ -83,7 +83,13 @@ module.exports = ({tx,uid,id,profile,library,action,b,event,find,make,save,allow
       check(typeof b.name==="string" && b.name.trim() && typeof b.status==="string")
       const fields = {name:b.name.trim(),status:b.status,favoriteIds:titles(JSON.parse(b.favorites),100)}
       for (const kind of ["avatar","banner"]) {
-        const files = event.findUploadedFiles(kind)
+        let files = []
+        try {
+          files = event.findUploadedFiles(kind)
+        } catch (error) {
+          // PocketBase raises http.ErrMissingFile for an unchanged image.
+          if (!String(error).endsWith("http: no such file")) throw error
+        }
         check(files.length<=1)
         if (files.length) fields[kind]=files[0]
         else if (b[kind]==="remove") fields[kind]=null
