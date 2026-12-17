@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react(), tailwindcss()],
     resolve: {
+      dedupe: ["react", "react-dom"],
       alias: [
         { find: "next/link", replacement: path.resolve("src/desktop/link.tsx") },
         { find: "next/navigation", replacement: path.resolve("src/desktop/navigation.ts") },
