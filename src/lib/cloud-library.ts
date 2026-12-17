@@ -8,6 +8,7 @@ export type CloudLibrary = Pick<Persisted, "active" | "names" | "profiles" | "to
   mode: LibraryMode;
   hasPartner: boolean;
   canInvite: boolean;
+  revision: number;
 };
 
 export function randomId() {
@@ -18,6 +19,12 @@ export function randomId() {
 export async function provisionLibrary(name: string, mode: LibraryMode, code?: string) {
   await command("join", {name, mode, code});
   await restore();
+}
+export async function acceptInvitation(library: CloudLibrary, code: string, transfer: boolean) {
+  await command("join", { library: library.id, revision: library.revision, code, accept: true, transfer });
+  // Reopen with a fresh auth record, subscription and view of the new library.
+  window.location.replace("#/");
+  window.location.reload();
 }
 export async function createInvitation(library: string) {
   return (await command<{code:string}>("invite", {library})).code;
@@ -53,7 +60,7 @@ export function watchLibrary(id: string, uid: string, receive: (data: CloudLibra
         if (!owner || (owner.user!==uid && partner?.user!==uid)) throw new Error("Нет доступа к библиотеке.");
         const active: Role = owner.user===uid ? "me" : "partner";
         const data: CloudLibrary = {
-          id, active, mode:meta.mode, tonightId:meta.tonightId || null,
+          id, active, revision:meta.revision, mode:meta.mode, tonightId:meta.tonightId || null,
           names:{me:owner.name,partner:partner?.name ?? "Второй профиль"},
           profiles:{}, entries:{}, hasPartner:!!partner, canInvite:active==="me" && !partner,
           collections:collections.sort((a,b)=>b.createdAt-a.createdAt || a.clientId.localeCompare(b.clientId))

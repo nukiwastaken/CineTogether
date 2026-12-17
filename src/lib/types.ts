@@ -43,6 +43,7 @@ export type ModalState =
   | { type: "random" }
   | { type: "together" }
   | { type: "invite" }
+  | { type: "accept-invite" }
   | { type: "edit-watched"; movieId: string }
   | { type: "create-collection" }
   | { type: "fill-collection"; collectionId: string }

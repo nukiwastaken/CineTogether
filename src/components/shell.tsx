@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Eye, Folder, Home, LogOut, Moon, RotateCcw, Search, Settings, Sun, UserRound } from "lucide-react";
+import { Bookmark, Eye, Folder, Home, LogIn, LogOut, Moon, RotateCcw, Search, Settings, Sun, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLibrary } from "@/lib/store";
 import { Modals, Toasts } from "./modals";
@@ -117,6 +117,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   {hasPartner && <Link href="/profile/partner" className="block rounded-2xl px-3 py-2 text-sm hover:bg-card-2">Второй профиль</Link>}
                   {(!cloud || cloud.library?.canInvite) && <button type="button" onClick={() => { setMenu(false); openModal({ type: "invite" }); }} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm hover:bg-card-2">
                     <UserRound size={16} /> {cloud?.library?.mode === "solo" ? "Добавить партнёра" : "Пригласить"}
+                  </button>}
+                  {cloud?.library?.canInvite && <button type="button" onClick={() => { setMenu(false); openModal({ type: "accept-invite" }); }} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm hover:bg-card-2">
+                    <LogIn size={16} /> Принять приглашение
                   </button>}
                   <Link href="/settings" onClick={() => setMenu(false)} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm hover:bg-card-2">
                     <Settings size={16} /> Настройки

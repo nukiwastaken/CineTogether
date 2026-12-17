@@ -16,10 +16,11 @@ export function cloudError(error: unknown) {
     if (!error.status) return "Нет связи с сервером. Изменения заблокированы.";
     if (error.status === 401) return "Сессия истекла. Войдите снова.";
     if (error.status === 429) return "Слишком много запросов. Попробуйте позже.";
+    if (error.url.endsWith("/join") && error.status === 409) return "Библиотека изменилась. Откройте приглашение заново.";
     if (error.status === 409) return "Данные уже изменились. Проверьте обновлённую библиотеку.";
     if (error.response.data?.username?.code === "validation_not_unique") return "Этот никнейм занят.";
     if (error.url.endsWith("/auth-with-password")) return "Проверьте никнейм и пароль.";
-    if (error.url.endsWith("/join")) return "Проверьте имя и код приглашения. Код действует 24 часа.";
+    if (error.url.endsWith("/join")) return "Проверьте код приглашения. Он действует 24 часа, подходит для другого аккаунта и используется один раз.";
     if (error.status === 403) return "Операция недоступна для этого аккаунта.";
     return "Сервер отклонил запрос. Проверьте введённые данные.";
   }

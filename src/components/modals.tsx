@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { createInvitation } from "@/lib/cloud-library";
+import { acceptInvitation, createInvitation } from "@/lib/cloud-library";
 import { cloudError } from "@/lib/pocketbase";
 import { INVITE_CODE } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
@@ -16,7 +16,7 @@ import { useLibrary } from "@/lib/store";
 import type { Movie, WatchStatus } from "@/lib/types";
 import { Poster } from "./poster";
 import { CoupleScores } from "./scores";
-import { Button, buttonClass } from "./ui";
+import { Button, buttonClass, Field } from "./ui";
 
 function Frame({
   title,
@@ -320,6 +320,54 @@ function EditWatched({ movieId }: { movieId: string }) {
   );
 }
 
+function AcceptInviteModal() {
+  const { cloud, closeModal } = useLibrary();
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const library = cloud?.library;
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const hasData = Boolean(library && (library.tonightId || library.collections.length || Object.keys(library.entries).length));
+  const code = input.trim().toLowerCase();
+  const valid = /^[a-f0-9]{32}$/.test(code);
+  const canJoin = valid && (!hasData || confirmed === library?.revision) && !cloud.error;
+
+  return <Frame title="Принять приглашение" text="Вставьте код, который прислал партнёр. Он действует 24 часа.">
+    {!library?.canInvite ? <p role="alert">Вы уже в парной библиотеке.</p> :
+      <form className="space-y-4" onSubmit={async event => {
+        event.preventDefault();
+        if (busy || !canJoin) return;
+        setBusy(true);
+        setError("");
+        try {
+          await acceptInvitation(library, code, hasData);
+        } catch (cause) {
+          setError(cloudError(cause));
+          setBusy(false);
+        }
+      }}>
+        <Field label="Код приглашения" autoFocus autoComplete="off" autoCapitalize="none"
+          spellCheck={false} placeholder="Вставьте код из 32 символов" value={input} disabled={busy}
+          onChange={event => { setInput(event.target.value); setConfirmed(null); setError(""); }} />
+        {code && !valid && <p className="text-sm text-muted">Код состоит из 32 символов — цифр и букв от A до F.</p>}
+        {hasData && <div className="space-y-3 rounded-2xl bg-card p-4 text-sm">
+          <p>Личная библиотека станет общей. Партнёр увидит ваши фильмы, сериалы, оценки, комментарии и подборки. Для совпадающих записей сохранятся статус и комментарий партнёра, а оценки будут у каждого свои.</p>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" disabled={busy} checked={confirmed === library.revision}
+              onChange={event => setConfirmed(event.target.checked ? library.revision : null)} />
+            Перенести мои записи в общую библиотеку
+          </label>
+        </div>}
+        <p className="text-sm text-muted">Ваш профиль и избранное станут видны партнёру. Ваши прежние приглашения перестанут действовать.</p>
+        {error && <p role="alert" className="text-sm text-love">{error}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={!canJoin || busy}>{busy ? "Подключаемся…" : "Присоединиться"}</Button>
+          <Button type="button" variant="ghost" disabled={busy} onClick={closeModal}>Отмена</Button>
+        </div>
+      </form>}
+  </Frame>;
+}
+
 function InviteModal() {
   const { toast, cloud } = useLibrary();
   const [code, setCode] = useState("");
@@ -514,6 +562,7 @@ export function Modals() {
   if (modal.type === "rate") return <RateModal movieId={modal.movieId} />;
   if (modal.type === "status") return <StatusModal movieId={modal.movieId} />;
   if (modal.type === "edit-watched") return <EditWatched movieId={modal.movieId} />;
+  if (modal.type === "accept-invite") return <AcceptInviteModal />;
   if (modal.type === "invite") return <InviteModal />;
   if (modal.type === "create-collection") return <CreateCollection />;
   if (modal.type === "fill-collection") return <FillCollection collectionId={modal.collectionId} />;
