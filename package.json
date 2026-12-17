@@ -13,6 +13,7 @@
     "desktop:universal": "tauri build --target universal-apple-darwin",
     "desktop:frontend": "vite",
     "desktop:frontend:build": "vite build",
+    "pb:test": "node scripts/pb-auth.mjs && node scripts/pb-catalog.mjs && node --experimental-eventsource scripts/pb-library.mjs",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "verify:bundle": "node scripts/verify-bundle.mjs"
@@ -24,11 +25,13 @@
     "@fontsource/manrope": "^5",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-clipboard-manager": "^2",
+    "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-opener": "^2",
-    "firebase": "^13.5.0",
+    "eventsource": "^4.1.1",
     "freekeys": "^0.0.4",
     "lucide-react": "^1.89.0",
     "next": "^16.5.1",
+    "pocketbase": "0.29.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7"

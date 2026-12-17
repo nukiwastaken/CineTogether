@@ -1,7 +1,0 @@
-[functions.profile-media]
-verify_jwt = false
-entrypoint = "./functions/profile-media/index.js"
-
-[functions.family-build]
-verify_jwt = false
-entrypoint = "./functions/family-build/index.js"

@@ -1,0 +1,30 @@
+[Unit]
+Description=CineTogether PocketBase
+After=network.target
+
+[Service]
+User=cinetogether
+Group=cinetogether
+WorkingDirectory=/opt/cinetogether
+StateDirectory=cinetogether
+StateDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/cinetogether/server.env
+Environment=CINE_PRODUCTION=1 GOMEMLIMIT=145MiB GOMAXPROCS=1
+ExecStart=/opt/cinetogether/pocketbase serve --http=127.0.0.1:8090 --dir=/var/lib/cinetogether --hooksDir=/opt/cinetogether/pb_hooks --migrationsDir=/opt/cinetogether/pb_migrations --hooksWatch=false --hooksPool=4 --origins=http://tauri.localhost,https://tauri.localhost
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+MemoryHigh=180M
+MemoryMax=240M
+LimitNOFILE=4096
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=30
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

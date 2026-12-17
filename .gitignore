@@ -15,3 +15,9 @@ src-tauri/gen/schemas
 
 # Rich-text copies created when editing environment files on macOS
 .env*.rtf
+
+/server/bin/
+/server/pocketbase.zip
+/server/pb_data*/
+/server/.env
+/server/test-*/

@@ -6,7 +6,7 @@ import { BannerCropper } from "@/components/banner-cropper";
 import { MovieCard } from "@/components/movie-card";
 import { catalogFetch } from "@/lib/api";
 import { useRememberMovies, useResolvedMovies, tmdbErrorText, type TmdbErrorCode } from "@/lib/movies";
-import { firebaseError } from "@/lib/firebase";
+import { cloudError } from "@/lib/pocketbase";
 import { useLibrary } from "@/lib/store";
 import type { LocalProfile, Movie, Role } from "@/lib/types";
 
@@ -85,7 +85,7 @@ function Profile({ role, name, profile, editable, hasPartner, synced, onSave }: 
         setEditing(false);
         setQuery("");
       } catch (cause) {
-        setError(firebaseError(cause));
+        setError(cloudError(cause));
       } finally {
         setBusy(false);
       }

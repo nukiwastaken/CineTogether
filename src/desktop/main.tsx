@@ -1,3 +1,4 @@
+import "./macos-network";
 import { Component, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
@@ -23,7 +24,6 @@ import { LibraryProvider, useLibrary } from "@/lib/store";
 import { MoviesProvider } from "@/lib/movies";
 import { Shell } from "@/components/shell";
 import { Boot } from "@/components/ui";
-import { flushLibrary } from "./persistence";
 import "@/app/globals.css";
 import "@/styles/fonts.css";
 
@@ -43,7 +43,7 @@ function NativeBridge() {
     if (!isTauri()) return;
     let alive = true;
     let unlisten: (() => void) | undefined;
-    const quit = () => flushLibrary().then(() => invoke("app_quit")).catch(() => toast("Не удалось сохранить изменения. Экспортируйте библиотеку перед выходом."));
+    const quit = () => invoke("app_quit").catch(() => toast("Не удалось закрыть приложение."));
     // Keep the WebView alive until queued writes finish, including Alt+F4.
     const close = process.env.CINETOGETHER_WINDOWS
       ? getCurrentWindow().onCloseRequested((event) => {

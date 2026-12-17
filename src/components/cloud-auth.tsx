@@ -1,16 +1,17 @@
 "use client";
 
+import { login, cloudError } from "@/lib/pocketbase";
 import { accountLogin } from "@/lib/account-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+
 import { Plus, UserRound } from "lucide-react";
 import { AuthFrame } from "./auth-frame";
 import { Avatar, Boot, Button, Field } from "./ui";
 import { cn } from "@/lib/cn";
 import { provisionLibrary, type LibraryMode } from "@/lib/cloud-library";
-import { firebase, firebaseError } from "@/lib/firebase";
+
 import type { Role } from "@/lib/types";
 import type { CloudSession } from "@/lib/use-cloud-session";
 
@@ -32,12 +33,11 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
   const [preferredMode, setMode] = useState<LibraryMode | null>(null);
   const [join, setJoin] = useState(false);
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [repeat, setRepeat] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const library = session.library;
   const mode = preferredMode ?? library?.mode ?? "duo";
@@ -61,30 +61,21 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
     setBusy(true);
     setError("");
     try {
-      const { auth } = firebase();
-      if (recovery) {
-        try {
-          await sendPasswordResetEmail(auth, email.trim());
-        } catch (cause) {
-          if (!(typeof cause === "object" && cause && "code" in cause && cause.code === "auth/user-not-found")) throw cause;
-        }
-        setSent(true);
-      } else if (setup) {
+      if (setup) {
         if (!name.trim()) throw new Error("Укажите имя профиля.");
         const invitation = code.trim().toLowerCase();
         if (join && !/^[a-f0-9]{32}$/.test(invitation)) throw new Error("Проверьте код приглашения.");
-        if (!auth.currentUser && password !== repeat) throw new Error("Пароли не совпадают.");
-        const user = auth.currentUser ?? (await createUserWithEmailAndPassword(auth, accountLogin(email, true), password)).user;
-        await provisionLibrary(user, name.trim(), mode, join ? invitation : undefined);
+        if (!session.user && password !== repeat) throw new Error("Пароли не совпадают.");
+        if (!session.user) await login(accountLogin(username), password, true);
+        await provisionLibrary(name.trim(), mode, join ? invitation : undefined);
         router.replace("/login");
       } else {
-        const credentials = await signInWithEmailAndPassword(auth, accountLogin(email, false), password);
+        await login(accountLogin(username), password, false);
         setPassword("");
-        // The account subscription decides which layout and profiles to show.
-        if (credentials.user) setMode(null);
+        setMode(null);
       }
     } catch (cause) {
-      setError(firebaseError(cause));
+      setError(cloudError(cause));
     } finally {
       setBusy(false);
     }
@@ -95,11 +86,11 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
     setBusy(true);
     try {
       await session.logout();
-      setEmail("");
+      setUsername("");
       setPassword("");
       router.replace("/login");
     } catch (cause) {
-      setError(firebaseError(cause));
+      setError(cloudError(cause));
     } finally {
       setBusy(false);
     }
@@ -108,8 +99,8 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
   if (!session.ready) return <Boot />;
   const choosing = !recovery && Boolean(library);
   const roles: Role[] = mode === "duo" ? ["me", "partner"] : ["me"];
-  const title = choosing ? "Кто смотрит?" : recovery ? "Новый пароль" : setup ? "Создать аккаунт" : "Войти";
-  const text = choosing ? "" : recovery ? "Восстановление по почте доступно только для старых аккаунтов с реальным адресом."
+  const title = choosing ? "Кто смотрит?" : recovery ? "Восстановление доступа" : setup ? "Создать аккаунт" : "Войти";
+  const text = choosing ? "" : recovery ? "Для аккаунтов без подтверждённой почты сброс пароля недоступен."
     : setup ? "" : "Войдите, чтобы открыть свою библиотеку на этом устройстве.";
 
   return (
@@ -152,9 +143,7 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
             ) : <p className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">У этого аккаунта библиотека {library.mode === "duo" ? "для двоих" : "для одного"}.</p>}
             <Button variant="ghost" className="w-full" disabled={busy} onClick={() => void switchAccount()}><UserRound size={16} /> Войти в другой аккаунт</Button>
           </>
-        ) : sent ? (
-          <p role="status" className="rounded-2xl border border-line bg-card p-4 text-sm">Если для этой почты есть аккаунт, на неё придёт письмо со ссылкой для восстановления.</p>
-        ) : (
+        ) : recovery ? null : (
           <form onSubmit={submit} className="space-y-4">
             {setup && mode === "duo" && (
               <label className="flex items-center gap-2 text-sm text-muted">
@@ -164,16 +153,15 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
             )}
             {setup && <Field label="Имя профиля" value={name} onChange={(e) => setName(e.target.value)} maxLength={58} required />}
             {setup && join && <Field label="Код приглашения" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} required />}
-            {(!setup || !session.user) && <Field label={recovery ? "Почта старого аккаунта" : "Никнейм"} placeholder={recovery ? "" : "@nukizy"} type={recovery ? "email" : "text"} autoCapitalize="none" spellCheck={false} autoComplete={recovery ? "email" : "username"} value={email} onChange={(e) => setEmail(e.target.value)} required />}
-            {!recovery && (!setup || !session.user) && <Field label="Пароль" type="password" autoComplete={setup ? "new-password" : "current-password"}
-              minLength={setup ? 6 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required />}
+            {(!setup || !session.user) && <Field label="Никнейм" placeholder="@nukizy" type="text" autoCapitalize="none" spellCheck={false} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />}
+            {!recovery && (!setup || !session.user) && <Field label="Пароль" type="password" maxLength={72} autoComplete={setup ? "new-password" : "current-password"}
+              minLength={setup ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required />}
             {setup && !session.user && <Field label="Повторите пароль" type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />}
             {setup && !session.user && <p className="text-sm text-muted">Никнейм · 3–20 латинских букв, цифр или _. Сохраните пароль в менеджере паролей. У аккаунтов без почты нет сброса пароля по ссылке.</p>}
             <Button type="submit" className="h-12 w-full" disabled={busy}>
-              {busy ? "Подождите…" : recovery ? "Отправить ссылку" : setup ? (join ? "Присоединиться" : "Создать библиотеку") : "Войти"}
+              {busy ? "Подождите…" : setup ? (join ? "Присоединиться" : "Создать библиотеку") : "Войти"}
             </Button>
             {setup && session.user && <Button variant="ghost" className="w-full" type="button" disabled={busy} onClick={() => void switchAccount()}>Сменить аккаунт</Button>}
-            {!setup && !recovery && <Link href="/forgot" className="block text-sm font-semibold text-accent">Восстановить старый аккаунт по почте</Link>}
           </form>
         )}
         {error && <p role="alert" className="text-sm text-love">{error}</p>}

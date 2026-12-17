@@ -1,90 +1,68 @@
 "use client";
 
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { useEffect, useState } from "react";
-import { watchAccount, watchLibrary, type CloudLibrary } from "./cloud-library";
-import { firebase, firebaseEnabled, firebaseError } from "./firebase";
+import { watchLibrary, type CloudLibrary } from "./cloud-library";
+import { cloudError, logout, pb, restore, setWritable } from "./pocketbase";
+import type { RecordModel } from "pocketbase";
 
 export function useCloudSession() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<RecordModel | null>(null);
   const [library, setLibrary] = useState<CloudLibrary | null>(null);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [ready, setReady] = useState(!firebaseEnabled);
+  const [ready, setReady] = useState(false);
   const [inviteRequested, setInviteRequested] = useState(false);
   const [entered, setEntered] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-
   useEffect(() => {
-    if (!firebaseEnabled) return;
-    let closeAccount: (() => void) | undefined;
-    let closeLibrary: (() => void) | undefined;
     let active = true;
-    const fail = (cause: unknown) => {
+    let close: (() => void) | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    function fail(cause: unknown) {
       if (!active) return;
-      setError(firebaseError(cause));
+      setWritable(false);
+      setError(cloudError(cause));
       setReady(true);
-    };
-    let closeAuth: (() => void) | undefined;
-    try {
-      closeAuth = onAuthStateChanged(firebase().auth, (current) => {
-        closeAccount?.();
-        closeLibrary?.();
-        closeLibrary = undefined;
-        setUser(current);
-        setLibrary(null);
-        setNeedsSetup(false);
-        setError("");
-        setReady(!current);
-        setEntered(Boolean(current && sessionStorage.getItem("cinetogether.selectedUid") === current.uid));
-        if (!current) return;
-        let subscribedId: string | null = null;
-        closeAccount = watchAccount(current.uid, (id) => {
-          if (!id) {
-            setNeedsSetup(true);
-            setReady(true);
-            return;
-          }
-          setNeedsSetup(false);
-          if (subscribedId === id) return;
-          subscribedId = id;
-          closeLibrary?.();
-          closeLibrary = watchLibrary(id, current.uid, (data) => {
-            setLibrary(data);
-            setReady(true);
-          }, fail);
-        }, fail);
-      }, fail);
-    } catch (cause) {
-      fail(cause);
+      retry ??= setTimeout(() => setAttempt(n => n + 1), 5000);
     }
-    return () => {
-      active = false;
-      closeAuth?.();
-      closeAccount?.();
-      closeLibrary?.();
+    const change = () => {
+      if (!active) return;
+      clearTimeout(retry);
+      retry = undefined;
+      close?.();
+      setWritable(false);
+      const record = pb.authStore.record;
+      setUser(record);
+      setEntered(Boolean(record && sessionStorage.getItem("cinetogether.selectedUid") === record.id));
+      setLibrary(old => old && old.id === record?.library ? old : null);
+      if (!record) setInviteRequested(false);
+      if (!record?.library) { setReady(true); setError(""); return; }
+      setReady(previous => previous && sessionStorage.getItem("cinetogether.selectedUid") === record.id);
+      close = watchLibrary(record.library, record.id, data => {
+        if (!active) return;
+        clearTimeout(retry);
+        retry = undefined;
+        setLibrary(data);
+        setError("");
+        setWritable(true);
+        setReady(true);
+      }, fail);
     };
+    const off = pb.authStore.onChange(change);
+    void restore().then(() => { if (!close) change(); }).catch(fail);
+    const refresh = setInterval(() => { if (pb.authStore.token) void restore().catch(fail); }, 30 * 60_000);
+    return () => { active = false; setWritable(false); clearInterval(refresh); clearTimeout(retry); off(); close?.(); };
   }, [attempt]);
-
   return {
-    user, library, needsSetup, ready, entered, error, inviteRequested,
+    user, library, needsSetup: Boolean(user && !user.library), ready, entered, error, inviteRequested,
     clearInviteRequest: () => setInviteRequested(false),
     enter(invite = false) {
-      if (!user || !library) return;
-      sessionStorage.setItem("cinetogether.selectedUid", user.uid);
+      if (!user || !library || error) return;
+      sessionStorage.setItem("cinetogether.selectedUid", user.id);
       setEntered(true);
       setInviteRequested(invite);
     },
-    async logout() {
-      await signOut(firebase().auth);
-      sessionStorage.removeItem("cinetogether.selectedUid");
-      setEntered(false);
-    },
-    retry() {
-      setError("");
-      setReady(false);
-      setAttempt((value) => value + 1);
-    },
+    logout,
+    retry() { setError(""); setReady(false); setAttempt(n => n + 1); },
   };
 }
 

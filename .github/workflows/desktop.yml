@@ -5,7 +5,6 @@ on:
     branches: [main]
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   installer:
@@ -13,7 +12,6 @@ jobs:
     runs-on: ${{ github.event.repository.name == 'CineTogetherWindows' && 'windows-2025' || 'macos-15' }}
     env:
       APPLE_SIGNING_IDENTITY: '-'
-      CINETOGETHER_FAMILY_KEY_FILE: ${{ github.workspace }}/.tmdb-family-key
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,8 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: node --test scripts/account.test.mjs
-      - run: node --env-file=.env.production scripts/family-key.mjs
-      - run: npm run desktop:build -- --bundles ${{ runner.os == 'Windows' && 'nsis' || 'app,dmg' }}
+      - run: npm run desktop:build -- --bundles ${{ runner.os == 'Windows' && 'nsis,msi' || 'app,dmg' }}
       - if: runner.os == 'macOS'
         run: npm run verify:bundle -- src-tauri/target/release/bundle/macos/CineTogether.app
       - if: runner.os == 'Windows'
@@ -39,5 +36,6 @@ jobs:
           name: CineTogether-Family-${{ runner.os }}-${{ runner.arch }}
           if-no-files-found: error
           path: |
+            src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/bundle/dmg/*.dmg

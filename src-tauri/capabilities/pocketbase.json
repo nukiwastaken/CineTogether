@@ -1,0 +1,9 @@
+{
+  "identifier": "pocketbase",
+  "description": "Native HTTPS for the local macOS window and the production PocketBase API",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": [
+    { "identifier": "http:default", "allow": [{ "url": "https://138.124.79.87/api/*" }] }
+  ]
+}

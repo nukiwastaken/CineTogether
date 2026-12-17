@@ -19,19 +19,3 @@ export async function loadLibrary(legacyLoad: () => Persisted | null): Promise<P
   try { const raw = localStorage.getItem(KEY); if (raw) { const parsed: unknown = JSON.parse(raw); if (isPersistedLibrary(parsed)) legacy = parsed; } } catch { /* a damaged legacy browser store is left untouched */ }
   return legacy ?? newDesktopLibrary();
 }
-let persistenceQueue: Promise<unknown> = Promise.resolve();
-let lastSaveError: unknown;
-export function saveLibrary(data: Persisted): Promise<unknown> {
-  if (isTauri()) {
-    const save = persistenceQueue.then(() => invoke<void>("library_save", { data })).then(() => { lastSaveError = undefined; });
-    persistenceQueue = save.catch((error: unknown) => { lastSaveError = error; });
-    return save;
-  }
-  localStorage.setItem(KEY, JSON.stringify(data));
-  localStorage.setItem("cinetogether.theme", data.theme);
-  return Promise.resolve();
-}
-export async function flushLibrary() {
-  await persistenceQueue;
-  if (lastSaveError) throw lastSaveError;
-}

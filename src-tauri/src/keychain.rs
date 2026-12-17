@@ -1,8 +1,8 @@
 use crate::error::{AppError, Result};
 #[cfg(target_os = "macos")]
-const SERVICE: &str = "com.cinetogether.desktop.tmdb";
+const SERVICE: &str = "com.cinetogether.desktop.pocketbase";
 #[cfg(target_os = "macos")]
-const ACCOUNT: &str = "user-api-key";
+const ACCOUNT: &str = "session";
 fn failure() -> AppError {
     AppError::new(
         "keychain",
@@ -61,9 +61,9 @@ mod windows {
 
     fn target() -> Vec<u16> {
         #[cfg(test)]
-        let name = format!("com.cinetogether.test.tmdb.{}", std::process::id());
+        let name = format!("com.cinetogether.test.pocketbase.{}", std::process::id());
         #[cfg(not(test))]
-        let name = "com.cinetogether.desktop.tmdb";
+        let name = "com.cinetogether.desktop.pocketbase";
         name.encode_utf16().chain([0]).collect()
     }
 
@@ -102,7 +102,7 @@ mod windows {
         {
             return Err(super::AppError::new(
                 "invalid_key",
-                "Токен слишком длинный для Windows. Используйте API Key TMDB из 32 символов.",
+                "Токен слишком длинный для Windows.",
             ));
         }
         let mut target = target();
@@ -152,13 +152,15 @@ mod windows {
     }
 }
 
-pub fn validate(key: &str) -> Result<()> {
-    if crate::tmdb_credential::valid(key) {
-        Ok(())
-    } else {
-        Err(AppError::new(
-            "invalid_key",
-            "Введите TMDB API Key (32 hex-символа) или API Read Access Token.",
-        ))
+#[tauri::command]
+pub fn session_read() -> Result<Option<String>> {
+    read()
+}
+
+#[tauri::command]
+pub fn session_save(value: Option<String>) -> Result<()> {
+    match value {
+        Some(secret) => save(&secret),
+        None => delete(),
     }
 }

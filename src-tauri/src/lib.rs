@@ -2,7 +2,6 @@ mod api;
 mod error;
 mod keychain;
 mod storage;
-mod tmdb_credential;
 #[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -90,6 +89,7 @@ pub fn run() {
     }));
     #[cfg(target_os = "macos")]
     let builder = builder
+        .plugin(tauri_plugin_http::init())
         .manage(Lifecycle {
             quitting: AtomicBool::new(false),
         })
@@ -108,14 +108,10 @@ pub fn run() {
         .manage(api::Api::new().expect("Unable to initialize HTTPS client"))
         .invoke_handler(tauri::generate_handler![
             app_quit,
-            api::tmdb_request,
-            api::tmdb_key_status,
-            api::tmdb_key_save,
-            api::tmdb_key_delete,
-            api::tmdb_test,
+            keychain::session_read,
+            keychain::session_save,
             api::wikidata_request,
             storage::library_load,
-            storage::library_save,
             storage::library_import,
             storage::library_export,
             storage::catalog_load,

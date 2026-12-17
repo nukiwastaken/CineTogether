@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Bookmark, Eye, Folder, Home, LogOut, Moon, RotateCcw, Search, Settings, Sun, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useLibrary } from "@/lib/store";
@@ -90,7 +89,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>
             {cloud?.library && <span role="status" className="hidden text-xs text-faint sm:block">
-              {cloud.error ? "Ошибка связи" : cloud.library.cached ? "Без связи" : cloud.library.pending ? "Синхронизация…" : "Синхронизировано"}
+              {cloud.error || "Синхронизировано"}
             </span>}
             <div className="relative" ref={menuRef}>
               <button type="button" onClick={() => setMenu((open) => !open)} className="rounded-full" aria-label="Профиль" aria-expanded={menu}>
@@ -140,7 +139,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      {process.env.CINETOGETHER_FAMILY !== "1" && <ApiKeyNotice />}
       <main>{children}</main>
       <footer className="mx-auto hidden max-w-[1320px] items-center justify-between px-6 py-8 text-xs text-faint md:flex">
         <p>CineTogether · {cloud?.library?.mode === "solo" ? "личная библиотека" : "гостиная для двоих"}</p>
@@ -160,26 +158,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      {cloud?.error && <div role="alert" className="fixed inset-x-0 bottom-0 z-[100] bg-card p-3 text-center text-love">{cloud.error}</div>}
       <Modals />
       <Toasts />
-    </div>
-  );
-}
-
-function ApiKeyNotice() {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!isTauri()) return;
-    void invoke<{ configured: boolean }>("tmdb_key_status").then(({ configured }) => setVisible(!configured)).catch(() => undefined);
-  }, []);
-  if (!visible) return null;
-  return (
-    <div className="border-b border-line bg-card px-4 py-3 text-sm sm:px-6">
-      <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-3">
-        <span className="flex-1 text-muted">Добавьте свой TMDB API Key, чтобы включить каталог и постеры. Библиотека уже доступна локально.</span>
-        <Link href="/settings" className="font-semibold text-accent">Настроить API</Link>
-        <button type="button" onClick={() => setVisible(false)} className="text-faint hover:text-ink">Скрыть</button>
-      </div>
     </div>
   );
 }

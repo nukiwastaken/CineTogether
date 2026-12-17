@@ -166,23 +166,6 @@ pub fn library_load(app: AppHandle, storage: State<Storage>) -> Result<Option<Va
         Err(_) => read(&path.with_extension("json.backup")).map(Some),
     }
 }
-#[tauri::command]
-pub fn library_save(app: AppHandle, storage: State<Storage>, data: Value) -> Result<()> {
-    validate(&data)?;
-    let bytes = serde_json::to_vec_pretty(&data).map_err(|_| AppError::invalid())?;
-    if bytes.len() > 20_000_000 {
-        return Err(AppError::invalid());
-    }
-    let _guard = storage.0.lock().map_err(|_| AppError::storage())?;
-    let path = location(&app)?;
-    if path.exists() && read(&path).is_ok() {
-        atomic_write(
-            &path.with_extension("json.backup"),
-            &fs::read(&path).map_err(|_| AppError::storage())?,
-        )?;
-    }
-    atomic_write(&path, &bytes)
-}
 fn read_import(path: &Path) -> Result<Value> {
     if fs::metadata(path).map_err(|_| AppError::storage())?.len() > 20_000_000 {
         return Err(AppError::invalid());

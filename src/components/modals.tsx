@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { createInvitation } from "@/lib/cloud-library";
-import { firebaseError } from "@/lib/firebase";
+import { cloudError } from "@/lib/pocketbase";
 import { INVITE_CODE } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { tmdbErrorText, useMovie, useRememberMovies, useResolvedMovies, type TmdbErrorCode } from "@/lib/movies";
@@ -350,7 +350,7 @@ function InviteModal() {
           try {
             setCode(await createInvitation(id));
           } catch (cause) {
-            setError(firebaseError(cause));
+            setError(cloudError(cause));
           } finally {
             setBusy(false);
           }

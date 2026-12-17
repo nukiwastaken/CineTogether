@@ -3,11 +3,11 @@
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { migrateTitleId } from "./title-id";
-import { isPersistedLibrary, loadLibrary, newDesktopLibrary, saveLibrary } from "./../desktop/persistence";
+import { isPersistedLibrary, loadLibrary } from "./../desktop/persistence";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { changeCollection, importLocalLibrary, patchEntry, randomId, removeEntry, writeProfile, writeTonight, type CloudLibrary } from "./cloud-library";
-import { firebaseEnabled, firebaseError } from "./firebase";
+import { changeCollection, importLocalLibrary, patchEntry, randomId, removeEntry, writeProfile, type CloudLibrary } from "./cloud-library";
+import { command, cloudError } from "./pocketbase";
 import { useCloudSession, type CloudSession } from "./use-cloud-session";
 import type { Collection, Entry, LocalProfile, ModalState, Persisted, Role, ThemeName, Toast, WatchStatus } from "./types";
 
@@ -357,7 +357,7 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-function writeCloudAction(library: CloudLibrary, uid: string, state: State, action: Action) {
+function writeCloudAction(library: CloudLibrary, state: State, action: Action) {
   const { id } = library;
   switch (action.type) {
     case "wishlist":
@@ -369,8 +369,7 @@ function writeCloudAction(library: CloudLibrary, uid: string, state: State, acti
     case "watched-at": {
       const current = state.entries[action.movieId];
       const next = reducer(state, action).entries[action.movieId];
-      const initial = current ? {} : { addedAt: next.addedAt };
-      const patch: Record<string, unknown> = { ...initial };
+      const patch: Record<string, unknown> = {};
       switch (action.type) {
         case "wishlist": patch.status = next.status; break;
         case "favorite": patch.favorite = next.favorite; break;
@@ -382,16 +381,15 @@ function writeCloudAction(library: CloudLibrary, uid: string, state: State, acti
             patch.previousWatchStatus = next.previousWatchStatus ?? null;
           }
       }
-      return patchEntry(id, action.movieId, patch);
+      return patchEntry(id, action.movieId, patch, current);
     }
     case "score": {
       if (action.role !== library.active) return;
-      const initial = state.entries[action.movieId] ? {} : { addedAt: Date.now() };
-      return patchEntry(id, action.movieId, { ...initial, scores: { [uid]: action.score ?? null } });
+      return command("entry", { library:id, movieId:action.movieId, score:action.score ?? null });
     }
     case "unwishlist":
-    case "remove": return removeEntry(id, action.movieId, library, action.type === "remove");
-    case "tonight": return writeTonight(id, action.movieId);
+    case "remove": return removeEntry(id, action.movieId, action.type === "remove");
+    case "tonight": return command("tonight",{library:id,movieId:action.movieId,expected:library.tonightId});
     case "collection-create": return changeCollection(id, action.collection.id, action.collection);
     case "collection-delete": return changeCollection(id, action.id, null);
     case "collection-toggle": {
@@ -412,7 +410,7 @@ const initialState: State = {
 
 type Library = State & {
   other: Role;
-  cloud: CloudSession | null;
+  cloud: CloudSession;
   hasPartner: boolean;
   importLegacy: (role: Role, data?: unknown) => Promise<void>;
   login: (names?: Persisted["names"], active?: Role) => void;
@@ -466,7 +464,7 @@ function TitleSync() {
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const [localState, dispatch] = useReducer(reducer, initialState);
   const session = useCloudSession();
-  const state: State = !firebaseEnabled ? localState : {
+  const state: State = {
     ...localState, ...session.library,
     entries: session.library?.entries ?? {},
     collections: session.library?.collections ?? [],
@@ -474,43 +472,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     ready: session.ready,
     authed: Boolean(session.entered && session.library),
   };
-  const [desktopStorageOk, setDesktopStorageOk] = useState(!isTauri());
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useEffect(() => {
-    if (firebaseEnabled) {
-      void loadLibrary(loadLegacy).then((data) => {
-        const savedTheme = localStorage.getItem(THEME_KEY);
-        dispatch({ type: "theme", theme: savedTheme === "light" || savedTheme === "dark" ? savedTheme : data.theme });
-      }).catch(() => undefined);
-      return;
-    }
-    if (!isTauri()) {
-      dispatch({ type: "hydrate", data: loadLegacy() ?? freshSeed() });
-      return;
-    }
-    void loadLibrary(loadLegacy).then((data) => {
-      setDesktopStorageOk(true);
-      dispatch({ type: "hydrate", data });
-    }).catch(() => {
-      setDesktopStorageOk(false);
-      dispatch({ type: "hydrate", data: newDesktopLibrary() });
-      dispatch({ type: "toast", toast: { id: "storage-load-error", text: "Библиотека не прочитана: проверьте файл в папке данных приложения, данные не перезаписаны." } });
-    });
+    const theme = localStorage.getItem(THEME_KEY);
+    if (theme === "light" || theme === "dark") dispatch({ type:"theme", theme });
+    else void loadLibrary(loadLegacy).then(data => dispatch({ type:"theme", theme:data.theme })).catch(() => undefined);
   }, []);
 
   useEffect(() => {
-    if (!state.ready) return;
-    document.documentElement.setAttribute("data-theme", state.theme);
-    if (firebaseEnabled) return;
-    const { ready: _ready, modal: _modal, toasts: _toasts, ...persisted } = state;
-    if (desktopStorageOk) void saveLibrary(persisted).catch(() => {
-      setDesktopStorageOk(false);
-      dispatch({ type: "toast", toast: { id: "storage-save-error", text: "Не удалось сохранить библиотеку. Проверьте доступ к папке данных приложения." } });
-    });
-    if (!isTauri()) localStorage.setItem(THEME_KEY, state.theme);
-  }, [state, desktopStorageOk]);
+    if (state.ready) document.documentElement.setAttribute("data-theme", state.theme);
+  }, [state.ready,state.theme]);
 
   useEffect(() => {
     if (state.ready && isTauri()) void getCurrentWindow().setTheme(state.theme).catch(() => undefined);
@@ -519,25 +492,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isTauri()) return;
     const onImport = (event: Event) => {
-      const { data, merge } = (event as CustomEvent<{data: Persisted; merge: boolean}>).detail;
-      if (firebaseEnabled) {
-        void apiRef.current?.importLegacy(data.active, data).catch((error: unknown) => apiRef.current?.toast(firebaseError(error)));
-        return;
-      }
-      if (isPersistedLibrary(data)) {
-        setDesktopStorageOk(true);
-        const imported = migratePersisted(data);
-        if (!merge) { dispatch({ type: "hydrate", data: imported }); return; }
-        const { ready: _ready, modal: _modal, toasts: _toasts, ...current } = stateRef.current;
-        const existing = new Set(current.collections.map(c => c.id));
-        dispatch({ type: "hydrate", data: { ...current, entries: { ...imported.entries, ...current.entries }, collections: [...current.collections, ...imported.collections.filter(c => !existing.has(c.id))], tonightId: current.tonightId ?? imported.tonightId } });
-      }
+      const { data } = (event as CustomEvent<{data: Persisted}>).detail;
+      void apiRef.current?.importLegacy(data.active, data).catch((error: unknown) => apiRef.current?.toast(cloudError(error)));
     };
     const onExport = () => {
       const current = stateRef.current;
       const { names, profiles, active, theme, tonightId, entries, collections } = current;
       const data: Persisted = { v: 1, authed: true, names, profiles, active, theme, tonightId, entries, collections };
-      if (firebaseEnabled && !current.authed) return;
+      if (!current.authed) return;
       void exportableLibrary(data).then((snapshot) => invoke<boolean>("library_export", { data: snapshot })).then((saved) => {
         if (saved) apiRef.current?.toast("Библиотеку экспортировали");
       }).catch(() => apiRef.current?.toast("Не удалось экспортировать библиотеку"));
@@ -557,15 +519,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => dispatch({ type: "dismiss", id }), 2800);
     };
 
-    const cloud = firebaseEnabled ? session : null;
-    const apply = (action: Action) => {
-      if (!firebaseEnabled) {
-        dispatch(action);
-        return;
-      }
+    const cloud = session;
+    const apply = (action: Action, success?: string) => {
       const { library, user } = session;
       if (!library || !user || !session.entered) return;
-      void Promise.resolve(writeCloudAction(library, user.uid, stateRef.current, action)).catch((error: unknown) => toast(firebaseError(error)));
+      if (session.error) return toast(session.error);
+      void Promise.resolve(writeCloudAction(library, stateRef.current, action)).then(() => { if (success) toast(success); }).catch((error: unknown) => toast(cloudError(error)));
     };
 
     return {
@@ -576,7 +535,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (!session.library || !session.user || !session.entered) throw new Error("Сначала откройте облачную библиотеку.");
         const legacy = data === undefined ? await loadLibrary(() => loadLegacy(false)) : data;
         if (!isPersistedLibrary(legacy)) throw new Error("Формат локальной библиотеки не распознан.");
-        await importLocalLibrary(session.library.id, session.user.uid, migratePersisted(legacy, false), role);
+        await importLocalLibrary(session.library.id, migratePersisted(legacy, false), role);
         toast("Локальная библиотека перенесена");
       },
       other: state.active === "me" ? "partner" : "me",
@@ -603,64 +562,55 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (entry?.status === "want" || entry?.status === "later") {
-          apply({ type: "unwishlist", movieId });
-          toast("Убрали из вишлиста");
+          apply({ type: "unwishlist", movieId }, "Убрали из вишлиста");
           return;
         }
-        apply({ type: "wishlist", movieId });
-        toast("Добавили в вишлист");
+        apply({ type: "wishlist", movieId }, "Добавили в вишлист");
       },
       saveProfile: async (role, name, profile) => {
         if (!cloud) dispatch({ type: "profile", role, name, profile });
         else if (cloud.library && cloud.user && role === cloud.library.active) {
-          await writeProfile(cloud.library.id, cloud.user.uid, name, profile);
+          await writeProfile(cloud.library.id, name, profile);
         }
       },
       toggleWatched: (movieId) => {
         const watched = stateRef.current.entries[movieId]?.status === "watched";
-        apply({ type: watched ? "unwatch" : "watched", movieId });
-        toast(watched ? "Сняли отметку о просмотре" : "Отметили как просмотренное");
+        apply({ type: watched ? "unwatch" : "watched", movieId }, watched ? "Сняли отметку о просмотре" : "Отметили как просмотренное");
       },
       markWatched: (movieId) => {
         if (stateRef.current.entries[movieId]?.status === "watched") {
           toast("Уже в просмотренных");
           return;
         }
-        apply({ type: "watched", movieId });
-        toast("Отметили как просмотренное");
+        apply({ type: "watched", movieId }, "Отметили как просмотренное");
       },
       setStatus: (movieId, status) => {
-        apply({ type: "status", movieId, status });
         const labels: Record<WatchStatus, string> = {
           want: "Хочу посмотреть",
           watched: "Просмотрен",
           later: "Отложен",
         };
-        toast(`Статус: ${labels[status]}`);
+        apply({ type: "status", movieId, status }, `Статус: ${labels[status]}`);
       },
       toggleFavorite: (movieId) => {
         const next = !stateRef.current.entries[movieId]?.favorite;
-        apply({ type: "favorite", movieId, value: next });
-        toast(next ? "В любимых" : "Убрали из любимых");
+        apply({ type: "favorite", movieId, value: next }, next ? "В любимых" : "Убрали из любимых");
       },
       setScore: (movieId, role, score) => apply({ type: "score", movieId, role, score }),
       setComment: (movieId, comment) => apply({ type: "comment", movieId, comment }),
       setWatchedAt: (movieId, watchedAt) => apply({ type: "watched-at", movieId, watchedAt }),
       removeMovie: (movieId) => {
-        apply({ type: "remove", movieId });
-        toast("Убрали из библиотеки");
+        apply({ type: "remove", movieId }, "Убрали из библиотеки");
       },
       setTonight: (movieId) => apply({ type: "tonight", movieId }),
       createCollection: (title, description, movieIds) => {
         apply({
           type: "collection-create",
           collection: { id: `col-${randomId()}`, title, description, movieIds },
-        });
-        toast("Коллекция создана");
+        }, "Коллекция создана");
       },
       deleteCollection: (id) => {
-        apply({ type: "collection-delete", id });
-        toast("Коллекция удалена");
+        apply({ type: "collection-delete", id }, "Коллекция удалена");
       },
       toggleInCollection: (collectionId, movieId) => apply({ type: "collection-toggle", collectionId, movieId }),
       openModal: (modal) => dispatch({ type: "modal", modal }),

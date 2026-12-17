@@ -2,7 +2,8 @@
 param([switch]$LaunchOnly)
 $ErrorActionPreference = 'Stop'
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "src-tauri/target" }
-$setup = @(Get-ChildItem "$target/release/bundle/nsis/*-setup.exe")
+$version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+$setup = @(Get-ChildItem "$target/release/bundle/nsis/CineTogether_${version}_*-setup.exe")
 if ($setup.Count -ne 1) { throw 'Expected one NSIS setup' }
 $dir = Join-Path (Resolve-Path $target) ("Тест установки " + [guid]::NewGuid())
 $exe = Join-Path $dir 'cinetogether.exe'

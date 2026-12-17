@@ -1,3 +1,5 @@
+> Архив до перехода на PocketBase. Для текущей версии используйте [инструкцию Windows](windows.md).
+
 # CineTogether для macOS
 
 CineTogether 0.1.0 (`com.cinetogether.desktop`) — кинобиблиотека для одного или двух человек с синхронизацией через Firebase. Mac-приложение состоит из Tauri 2/Rust и WKWebView с упакованными Vite/React/TypeScript/Tailwind и шрифтами. Next.js остаётся способом запускать исходную веб-версию, но не входит в runtime `.app`. Node.js, PostgreSQL, SMTP, Docker и локальный веб-сервер для установленного приложения не нужны.

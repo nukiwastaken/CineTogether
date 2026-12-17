@@ -27,6 +27,7 @@ tokio = { version = "1", features = ["fs", "sync", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
+tauri-plugin-http = { version = "2", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-plugin-single-instance = "2"
