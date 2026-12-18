@@ -37,6 +37,7 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
   const [repeat, setRepeat] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [registrationCode, setRegistrationCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const library = session.library;
@@ -66,7 +67,10 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
         const invitation = code.trim().toLowerCase();
         if (join && !/^[a-f0-9]{32}$/.test(invitation)) throw new Error("Проверьте код приглашения.");
         if (!session.user && password !== repeat) throw new Error("Пароли не совпадают.");
-        if (!session.user) await login(accountLogin(username), password, true);
+        if (!session.user) {
+          await login(accountLogin(username), password, true, registrationCode.trim().toLowerCase());
+          setRegistrationCode("");
+        }
         await provisionLibrary(name.trim(), mode, join ? invitation : undefined);
         router.replace("/login");
       } else {
@@ -152,7 +156,8 @@ export function CloudAuth({ page, session }: { page: "login" | "register" | "for
               </label>
             )}
             {setup && <Field label="Имя профиля" value={name} onChange={(e) => setName(e.target.value)} maxLength={58} required />}
-            {setup && join && <Field label="Код приглашения" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} required />}
+            {setup && !session.user && <Field label="Код регистрации от администратора" value={registrationCode} onChange={(e) => setRegistrationCode(e.target.value)} autoComplete="off" spellCheck={false} required />}
+            {setup && join && <Field label="Код совместной библиотеки" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} required />}
             {(!setup || !session.user) && <Field label="Никнейм" placeholder="@nukizy" type="text" autoCapitalize="none" spellCheck={false} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />}
             {!recovery && (!setup || !session.user) && <Field label="Пароль" type="password" maxLength={72} autoComplete={setup ? "new-password" : "current-password"}
               minLength={setup ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required />}

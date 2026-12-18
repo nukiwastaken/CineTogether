@@ -30,11 +30,6 @@ jobs:
             arch: ARM64
             host: aarch64-apple-darwin
             bundles: app,dmg
-          - platform: macos-intel
-            runner: macos-26-intel
-            arch: X64
-            host: x86_64-apple-darwin
-            bundles: app,dmg
 
     defaults:
       run:

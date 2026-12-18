@@ -21,6 +21,7 @@ export function cloudError(error: unknown) {
     if (error.response.data?.username?.code === "validation_not_unique") return "Этот никнейм занят.";
     if (error.url.endsWith("/auth-with-password")) return "Проверьте никнейм и пароль.";
     if (error.url.endsWith("/join")) return "Проверьте код приглашения. Он действует 24 часа, подходит для другого аккаунта и используется один раз.";
+    if (error.url.endsWith("/register") && error.status === 403) return "Регистрация недоступна. Проверьте код регистрации или обратитесь к администратору.";
     if (error.status === 403) return "Операция недоступна для этого аккаунта.";
     return "Сервер отклонил запрос. Проверьте введённые данные.";
   }
@@ -83,9 +84,9 @@ export async function logout() {
   pb.authStore.clear();
   await persist("");
 }
-export async function login(username: string, password: string, register: boolean) {
+export async function login(username: string, password: string, register: boolean, registrationCode?: string) {
   if (register && new TextEncoder().encode(password).length > 72) throw new Error("Пароль должен занимать не более 72 байт.");
-  if (register) await command("register", { username, password });
+  if (register) await command("register", { username, password, registrationCode });
   const result = await pb.collection("users").authWithPassword(username, password);
   try { await persist(result.token); }
   catch { pb.authStore.clear(); throw new Error("Не удалось сохранить сессию в системном хранилище."); }

@@ -26,5 +26,20 @@ try {
   for(const [path,params] of [["/search/movie",{query:"test",page:501}],["/movie/1",{api_key:"x"}],["https://example.org",{}],["/movie/1/../2",{}]])
     await assert.rejects(post(pb,"tmdb",{path,params}),{status:400});
   assert.equal(hits,2);
+  const other=client();
+  await register(other,"catalog2",crypto.randomUUID());
+  const movie=(user,id)=>post(user,"tmdb",{path:"/movie/"+id,params:{}});
+  // Two cached/uncached genre calls and one 404 have already consumed three slots.
+  for(let i=1;i<=116;i++) await movie(pb,i);
+  const burst=await Promise.allSettled([movie(pb,117),movie(pb,118)]);
+  assert.equal(burst.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal(burst.find(r=>r.status==="rejected").reason.status,429);
+  assert.equal(hits,119);
+  for(let i=201;i<=281;i++) await movie(other,i);
+  assert.equal(hits,200);
+  await assert.rejects(movie(other,282),{status:429});
+  await movie(other,281); // Last response is still cached despite global saturation.
+  assert.equal(hits,200);
+  console.log("Per-user limit, global limit and cached reads OK");
   console.log("Desktop -> PocketBase -> local TMDB fixture OK")
 } finally {mock.close();await stop()}

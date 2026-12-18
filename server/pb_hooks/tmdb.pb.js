@@ -30,10 +30,16 @@ routerAdd("POST","/api/cine/tmdb", e => {
   const url = path+"?"+query.join("&")
   const store = $app.store()
   const now = Date.now()
-  const throttle = "cine-rate-"+e.auth.id
-  const counter = store.get(throttle)
-  if (counter && counter.until>now && counter.count>=180) return e.json(429,{code:"rate_limited"})
-  store.set(throttle,counter && counter.until>now ? {until:counter.until,count:counter.count+1} : {until:now+60000,count:1})
+  function take(key, limit) {
+    let allowed = false
+    store.setFunc(key, old => {
+      const current = old && old.until > now ? old : {until:now+60000,count:0}
+      allowed = current.count < limit
+      return allowed ? {until:current.until,count:current.count+1} : current
+    })
+    return allowed
+  }
+  if (!take("cine-rate-"+e.auth.id,120)) return e.json(429,{code:"rate_limited"})
   // 64 fixed slots. Compare the full digest on collisions.
   const hash = $security.sha256(url)
   const slot = "cine-catalog-"+(parseInt(hash.slice(0,4),16)%64)
@@ -42,6 +48,7 @@ routerAdd("POST","/api/cine/tmdb", e => {
   const test = $os.getenv("CINE_TEST")==="1"
   const token = test?"fixture":$os.getenv("TMDB_READ_TOKEN")
   if (!token) return e.json(503,{code:"missing_key"})
+  if (!take("cine-upstream",200)) return e.json(429,{code:"rate_limited"})
   let result
   try {
     result = $http.send({method:"GET",url:(test?"http://127.0.0.1:18092":"https://api.themoviedb.org/3")+url,
