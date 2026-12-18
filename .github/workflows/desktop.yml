@@ -1,41 +1,109 @@
-name: CineTogether Family
+name: CineTogether Desktop
+
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   installer:
     if: github.event.repository.private
-    runs-on: ${{ github.event.repository.name == 'CineTogetherWindows' && 'windows-2025' || 'macos-15' }}
-    env:
-      APPLE_SIGNING_IDENTITY: '-'
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-2025
+            arch: X64
+            host: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - platform: macos-arm64
+            runner: macos-26
+            arch: ARM64
+            host: aarch64-apple-darwin
+            bundles: app,dmg
+          - platform: macos-intel
+            runner: macos-26-intel
+            arch: X64
+            host: x86_64-apple-darwin
+            bundles: app,dmg
+
+    defaults:
+      run:
+        shell: bash
+
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-        env:
-          GIT_DEFAULT_HASH: ${{ github.event.repository.name == 'CineTogetherWindows' && 'sha1' || 'sha256' }}
-      - uses: actions/setup-node@v5
+
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
+          cache-dependency-path: package-lock.json
+
       - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check native architecture
+        run: |
+          echo "Runner: $RUNNER_OS $RUNNER_ARCH"
+          rustc -vV
+          test "$RUNNER_ARCH" = "${{ matrix.arch }}"
+          test "$(node -p 'process.arch.toUpperCase()')" = "$RUNNER_ARCH"
+          rustc -vV | tr -d '\r' | grep -Fx 'host: ${{ matrix.host }}'
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+
       - run: npm ci
       - run: npm run typecheck
       - run: node --test scripts/account.test.mjs
-      - run: npm run desktop:build -- --bundles ${{ runner.os == 'Windows' && 'nsis,msi' || 'app,dmg' }}
-      - if: runner.os == 'macOS'
-        run: npm run verify:bundle -- src-tauri/target/release/bundle/macos/CineTogether.app
-      - if: runner.os == 'Windows'
-        run: npm run verify:bundle
+      - run: npm run desktop:frontend:build
+      - run: cargo check --release --locked --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Build native bundles
+        run: |
+          # Vite already built dist above. Keep the local Tauri config unchanged.
+          printf '%s\n' '{"build":{"beforeBuildCommand":""}}' > "$RUNNER_TEMP/ci-build.json"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export APPLE_SIGNING_IDENTITY="-"
+          fi
+          npm run desktop:build -- --config "$RUNNER_TEMP/ci-build.json" --bundles ${{ matrix.bundles }} -- --locked
+
+      - name: Verify Windows installers
+        if: runner.os == 'Windows'
+        run: |
+          npm run verify:bundle
+          ls src-tauri/target/release/bundle/nsis/*-setup.exe
+          ls src-tauri/target/release/bundle/msi/*.msi
+
+      - name: Verify and archive macOS app
+        if: runner.os == 'macOS'
+        run: |
+          bundle=src-tauri/target/release/bundle
+          npm run verify:bundle -- "$bundle/macos/CineTogether.app"
+          ls "$bundle"/dmg/*.dmg
+          ditto -c -k --sequesterRsrc --keepParent "$bundle/macos/CineTogether.app" "$bundle/CineTogether.app.zip"
+
       - uses: actions/upload-artifact@v6
         with:
-          name: CineTogether-Family-${{ runner.os }}-${{ runner.arch }}
+          name: CineTogether-${{ matrix.platform }}
+          retention-days: 7
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/CineTogether.app.zip
