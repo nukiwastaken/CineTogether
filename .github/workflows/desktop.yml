@@ -12,7 +12,9 @@ concurrency:
 
 jobs:
   installer:
-    if: github.event.repository.private
+    if: >-
+      github.repository == 'nukiwastaken/CineTogether' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cross-platform')
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -36,17 +38,17 @@ jobs:
         shell: bash
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Check native architecture
         run: |
@@ -56,7 +58,7 @@ jobs:
           test "$(node -p 'process.arch.toUpperCase()')" = "$RUNNER_ARCH"
           rustc -vV | tr -d '\r' | grep -Fx 'host: ${{ matrix.host }}'
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
           key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
@@ -92,7 +94,7 @@ jobs:
           ls "$bundle"/dmg/*.dmg
           ditto -c -k --sequesterRsrc --keepParent "$bundle/macos/CineTogether.app" "$bundle/CineTogether.app.zip"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: CineTogether-${{ matrix.platform }}
           retention-days: 7

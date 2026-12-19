@@ -1,50 +1,53 @@
-> Архив до перехода на PocketBase. Для текущей версии используйте [инструкцию Windows](windows.md).
+# Разработка CineTogether для Windows x64 и macOS ARM64
 
-# CineTogether для macOS
+[Требования, установка зависимостей и сборка](../README.md) · [Проверки Windows](windows.md) · [Собственный сервер](../server/deploy/README.md)
 
-CineTogether 0.1.0 (`com.cinetogether.desktop`) — кинобиблиотека для одного или двух человек с синхронизацией через Firebase. Mac-приложение состоит из Tauri 2/Rust и WKWebView с упакованными Vite/React/TypeScript/Tailwind и шрифтами. Next.js остаётся способом запускать исходную веб-версию, но не входит в runtime `.app`. Node.js, PostgreSQL, SMTP, Docker и локальный веб-сервер для установленного приложения не нужны.
+## Локальный сервис
 
-## Установка и TMDB
-1. Откройте DMG и перетащите CineTogether в Applications. Первый публичный DMG подписан ad hoc. Подпись Developer ID и нотариализация Apple для него не настроены.
-2. Для поиска и новых метаданных войдите на [TMDB](https://www.themoviedb.org/settings/api) и запросите личный API Key (v3) или API Read Access Token.
-3. Откройте **CineTogether → Settings** (`⌘,`), раздел **API → TMDB**, вставьте ключ и нажмите **Проверить соединение**, затем **Сохранить**. Можно проверить уже сохранённый ключ без повторного ввода. Для замены введите новый ключ; кнопка **Удалить ключ** удаляет запись из Keychain. Показать можно только текст в поле до сохранения.
-4. Ключ хранится в Связке ключей macOS, сервис `com.cinetogether.desktop.tmdb`. Он не возвращается в интерфейс и не включается в копии библиотеки. Только Rust выполняет аутентифицированные HTTPS-запросы к TMDB; доступные пути и параметры ограничены. TMDB получает ваши поисковые запросы; TMDB CDN отдаёт постеры, Wikidata сопоставляет внешние ID, Kinobox загружается отдельно только при открытии плеера. Эти сервисы требуют интернет и могут быть недоступны независимо от приложения. macOS может запросить доступ к существующей записи после замены ad-hoc сборки: её подпись меняется. Если доступ отклонён, приложение сообщит об ошибке; для стабильного распространения используйте подпись Developer ID.
+Работайте в отдельном каталоге данных. Команды ниже выполняются из корня проекта. Скопируйте `.env.example` в `.env.development.local`. В нём должен быть локальный адрес PocketBase. Не копируйте рабочую базу и секреты официального сервиса.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. [TMDB API FAQ и условия атрибуции](https://developer.themoviedb.org/docs/faq): для коммерческого использования свяжитесь с TMDB. Уже опубликованный в старых коммитах ключ **не используйте**: отзовите его. История Git не переписывалась.
+Для поиска по каталогу передайте собственный `TMDB_READ_TOKEN` только процессу PocketBase через окружение серверного терминала. Без токена можно разрабатывать интерфейс и проверять регистрацию, но запросы каталога могут возвращать 503. Не включайте тестовый режим для обычной работы.
 
-## Данные
-Локальная библиотека и профили до подключения Firebase: `~/Library/Application Support/com.cinetogether.desktop/library.json` (атомарная запись, предыдущая копия `library.json.backup`). Кэш метаданных: `~/Library/Caches/com.cinetogether.desktop`; он не содержит ключа и может быть очищен без удаления пользовательских данных. Уже полученные и закэшированные метаданные доступны локально; постеры и не закэшированные карточки могут быть недоступны офлайн.
+### Windows · PowerShell
 
-В меню **File** можно экспортировать JSON, импортировать с заменой или объединить копию с сохранением существующих записей. Из исходной веб-версии сохраните значение `cinetogether.v1` из Local Storage в JSON-файл, затем импортируйте его в приложение. Также поддерживается JSON-копия библиотеки из `codex/deploy-security`; то, что не попало в копию (серверные аккаунты, их пароли и оценки, отсутствующие в экспорте), восстановить из неё невозможно. Экспорт содержит локальные пользовательские данные, храните его приватно. Окно и его геометрию запоминает официальный плагин Tauri.
-
-## Сборка
-Нужны macOS, Xcode Command Line Tools, Node.js 24 и актуальный стабильный Rust с `cargo` в PATH.
-
-```sh
-npm ci
-npm run desktop:dev                  # только разработка использует Vite dev server
-npm run typecheck
-npm run desktop:frontend:build
-npm run verify:bundle
-cargo test --locked --manifest-path src-tauri/Cargo.toml
-APPLE_SIGNING_IDENTITY=- npm run desktop:build  # .app и .dmg, локальная ad-hoc подпись
-APPLE_SIGNING_IDENTITY=- npm run desktop:dmg    # только .dmg
-npm run verify:bundle -- src-tauri/target/release/bundle/macos/CineTogether.app
+```powershell
+.\server\install.ps1
+.\server\start.ps1
 ```
 
-Для Intel: `rustup target add x86_64-apple-darwin`, затем `npm run desktop:build -- --target x86_64-apple-darwin`. Для universal: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`, затем `npm run desktop:universal`. Intel и universal не проверены на Intel Mac. Для публичного распространения задайте `APPLE_SIGNING_IDENTITY` с Developer ID Application и настройте Apple notarization через `APPLE_API_KEY`, `APPLE_API_ISSUER` и `APPLE_API_KEY_PATH` либо через `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`. Храните секреты подписи только в CI/Keychain. После сборки проверьте `codesign --verify --deep --strict`, `xcrun stapler validate` и `spctl --assess`.
+После запуска и применения миграций откройте второй терминал и выпустите одноразовый код в той же локальной базе:
 
-## Семейная сборка со встроенным ключом TMDB
-
-Сохраните действующий ключ TMDB одной строкой в `~/.cinetogether-tmdb-key`, вне папок синхронизации. Ограничьте доступ к файлу через `chmod 600 ~/.cinetogether-tmdb-key`. В сборку передаётся только путь к файлу, поэтому ключ не нужно вводить в командную строку.
-
-```sh
-CINETOGETHER_FAMILY_KEY_FILE="$HOME/.cinetogether-tmdb-key" \
-  CARGO_TARGET_DIR="$HOME/CineTogether-Family/target" \
-  APPLE_SIGNING_IDENTITY=- npm run desktop:build
+```powershell
+.\server\bin\pocketbase.exe registration-invite --dir=server/pb_data --hooksDir=server/pb_hooks --migrationsDir=server/pb_migrations
 ```
 
-Семейная версия использует встроенный ключ для каталога и проверки соединения. Баннер настройки и форма ввода ключа исключены из интерфейса. Для TMDB она не обращается к Keychain. Сменить встроенный ключ можно пересборкой. Ключ можно извлечь из машинного кода и файлов сборки, поэтому держите установщик и каталог семейной сборки приватными. Для обычной сборки запустите `npm run desktop:build` без указанных переменных.
+### macOS · Терминал
 
-## Возможности десктопной версии
-Жанровые полки, профили с аватарами и избранным, встраиваемый плеер, отметки просмотра, выбор на вечер и резервные копии перенесены в Tauri. Для облачных аккаунтов используются Firebase Authentication и Firestore. Файлы и настройки подключения описаны в [README](../README.md#синхронизация-через-firebase).
+Поместите проверенный исполняемый файл PocketBase 0.40.6 для Darwin ARM64 в `server/bin/pocketbase`. Запустите сервис:
+
+```sh
+./server/bin/pocketbase serve --http=127.0.0.1:8090 --dir=server/pb_data --hooksDir=server/pb_hooks --migrationsDir=server/pb_migrations --hooksWatch=false --origins=http://127.0.0.1:1420
+```
+
+После запуска во втором терминале выполните:
+
+```sh
+./server/bin/pocketbase registration-invite --dir=server/pb_data --hooksDir=server/pb_hooks --migrationsDir=server/pb_migrations
+```
+
+## Проверка клиента
+
+1. Сохраните выданный код приватно. Он действует 24 часа и используется один раз.
+2. В отдельном терминале без серверных секретов выполните `npm run desktop:dev`. При изменении окружения перезапустите Vite.
+3. Зарегистрируйте тестового пользователя по коду, войдите и проверьте библиотеку. Для второго аккаунта выпустите новый код. Связать профили можно через приглашение внутри приложения.
+4. Для проверки синхронизации используйте две отдельные сессии. Убедитесь, что добавленный фильм появился у партнёра, а оценки остаются индивидуальными.
+
+## Сборка для своего сервиса
+
+В собственной копии репозитория согласуйте три настройки до сборки:
+
+- [Публичный адрес API](../.env.production) — `NEXT_PUBLIC_POCKETBASE_URL` с HTTPS без завершающего слеша.
+- [Политика безопасности Tauri](../src-tauri/tauri.conf.json) — разрешённый адрес в `connect-src` для нужных режимов.
+- [Сетевые разрешения macOS](../src-tauri/capabilities/pocketbase.json) — разрешение HTTP-плагина только для пути `/api/*` своего HTTPS-сервера.
+
+Проверьте, что локальные переопределения Vite не подменяют ожидаемый адрес. Не расширяйте доступ на все домены. После сборки выполните проверку пакета из [README](../README.md). На macOS для HTTPS используется нативный HTTP-плагин, поэтому проверка в браузере не заменяет запуск приложения.
