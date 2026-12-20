@@ -2,12 +2,13 @@ name: CineTogether Desktop
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -91,6 +93,7 @@ jobs:
         run: |
           bundle=src-tauri/target/release/bundle
           npm run verify:bundle -- "$bundle/macos/CineTogether.app"
+          node scripts/verify-license-bundles.mjs "$bundle/macos/CineTogether.app"
           ls "$bundle"/dmg/*.dmg
           ditto -c -k --sequesterRsrc --keepParent "$bundle/macos/CineTogether.app" "$bundle/CineTogether.app.zip"
 

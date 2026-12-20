@@ -1,0 +1,154 @@
+name: CineTogether Release Draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Application version, for example 0.1.3
+        required: true
+        type: string
+      allow_public_artifacts:
+        description: Approve download access to workflow artifacts in this public repository
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-draft
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
+jobs:
+  preflight:
+    if: github.repository == 'nukiwastaken/CineTogether' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require approval for publicly readable artifacts
+        if: ${{ !inputs.allow_public_artifacts }}
+        run: |
+          echo '::error::Installers uploaded to Actions can be downloaded by signed-in readers. Run only after distribution of workflow artifacts is approved.'
+          exit 1
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate the main commit, version, and existing tag
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo '::error::The dispatch commit is no longer reachable from origin/main.'
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+
+          expected = os.environ["RELEASE_VERSION"]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", expected):
+              raise SystemExit("Expected version in MAJOR.MINOR.PATCH form, for example 0.1.3")
+          versions = {
+              "package.json": json.loads(Path("package.json").read_text(encoding="utf-8"))["version"],
+              "src-tauri/Cargo.toml": tomllib.loads(Path("src-tauri/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"],
+              "src-tauri/tauri.conf.json": json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
+          }
+          for file, version in versions.items():
+              if version != expected:
+                  raise SystemExit(f"Version mismatch in {file}: found {version}, expected {expected}")
+          PY
+          node scripts/desktop-release.mjs check-tag "$RELEASE_VERSION" "$GITHUB_SHA"
+
+  build:
+    needs: preflight
+    uses: ./.github/workflows/desktop.yml
+
+  verify:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: CineTogether-windows-x64
+          path: incoming/CineTogether-windows-x64
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: CineTogether-macos-arm64
+          path: incoming/CineTogether-macos-arm64
+
+      - name: Verify the four installers and SHA-256 manifest
+        shell: pwsh
+        run: |
+          node scripts/desktop-release.mjs prepare "$env:RELEASE_VERSION" incoming release-assets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $installers = @(Get-ChildItem -LiteralPath release-assets -File | Where-Object Name -ne 'SHA256SUMS.txt' | Select-Object -ExpandProperty FullName)
+          node scripts/verify-license-bundles.mjs @installers
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/desktop-release.mjs verify "$env:RELEASE_VERSION" release-assets
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: CineTogether-release-assets
+          path: release-assets/
+          retention-days: 1
+          if-no-files-found: error
+
+  draft:
+    needs: verify
+    if: github.repository == 'nukiwastaken/CineTogether' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: CineTogether-release-assets
+          path: release-assets
+
+      - name: Recheck the uploaded checksums
+        shell: bash
+        run: node scripts/desktop-release.mjs verify "$RELEASE_VERSION" release-assets
+
+      - name: Create a new draft for the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="v$RELEASE_VERSION"
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")"
+          if [[ -n "$existing" ]]; then
+            echo "::error::A release or draft already exists for $tag. Review it manually."
+            exit 1
+          fi
+          node scripts/desktop-release.mjs check-tag "$RELEASE_VERSION" "$GITHUB_SHA"
+          gh release create "$tag" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --target "$GITHUB_SHA" \
+            --draft --latest=false --title "CineTogether $tag" \
+            --notes "Build commit: $GITHUB_SHA. Draft only. Publication requires final approval after installer and licensing review."
