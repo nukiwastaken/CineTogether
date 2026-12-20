@@ -19,6 +19,15 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
+    "resources": {
+      "../LICENSE": "LICENSES/LICENSE",
+      "../THIRD_PARTY_NOTICES.md": "LICENSES/THIRD_PARTY_NOTICES.md",
+      "../LICENSES/README.md": "LICENSES/README.md",
+      "../LICENSES/common/": "LICENSES/common/",
+      "../public/literata-OFL.txt": "LICENSES/public/literata-OFL.txt",
+      "../public/manrope-OFL.txt": "LICENSES/public/manrope-OFL.txt",
+      "../docs/desktop-rust-licenses.csv": "LICENSES/docs/desktop-rust-licenses.csv"
+    },
     "category": "Entertainment",
     "shortDescription": "Локальная кинобиблиотека для двоих",
     "longDescription": "CineTogether — фильмы, сериалы, коллекции и две оценки в локальной библиотеке macOS. Метаданные предоставлены TMDB.",

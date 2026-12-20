@@ -1,0 +1,6 @@
+# Preserve upstream license bodies, including their whitespace and line endings.
+common/**/*.txt -text whitespace=-trailing-space,-space-before-tab
+common/**/*.html -text whitespace=-trailing-space,-space-before-tab
+windows/**/*.txt -text whitespace=-trailing-space,-space-before-tab
+windows/**/*.html -text whitespace=-trailing-space,-space-before-tab
+macos/**/*.txt -text whitespace=-trailing-space,-space-before-tab

@@ -8,6 +8,9 @@
   },
   "bundle": {
     "targets": ["nsis", "msi"],
+    "resources": {
+      "../LICENSES/windows/": "LICENSES/windows/"
+    },
     "windows": {
       "allowDowngrades": false,
       "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },

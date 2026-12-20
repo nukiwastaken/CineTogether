@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../LICENSES/macos/": "LICENSES/macos/"
+    }
+  }
+}
