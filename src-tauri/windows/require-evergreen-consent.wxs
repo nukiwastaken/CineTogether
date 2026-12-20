@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Tauri's ComponentGroupRef links this fragment without installing extra components. -->
+    <ComponentGroup Id="CineTogetherEvergreenConsent" />
+    <Property Id="CINET_WEBVIEW2_CONSENT" Secure="yes" />
+    <CustomAction Id="RecordEvergreenConsent" Property="CINET_WEBVIEW2_CONSENT" Value="[LicenseAccepted]" />
+    <CustomAction Id="RequireEvergreenConsent"
+                  Error="Run setup interactively and accept the Microsoft Edge WebView2 Runtime terms." />
+
+    <!-- LicenseAccepted is the private checkbox property of WixUI_InstallDir. -->
+    <InstallUISequence>
+      <Custom Action="RecordEvergreenConsent" Before="ExecuteAction">1</Custom>
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <Custom Action="RequireEvergreenConsent" Before="InstallInitialize">
+        NOT (Installed AND REMOVE = "ALL") AND (UILevel &lt;&gt; 5 OR CINET_WEBVIEW2_CONSENT &lt;&gt; "1")
+      </Custom>
+    </InstallExecuteSequence>
+    <AdminExecuteSequence>
+      <Custom Action="RequireEvergreenConsent" Before="InstallInitialize">1</Custom>
+    </AdminExecuteSequence>
+  </Fragment>
+</Wix>

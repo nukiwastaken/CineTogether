@@ -8,14 +8,23 @@
   },
   "bundle": {
     "targets": ["nsis", "msi"],
+    "licenseFile": "windows/webview2-evergreen.rtf",
     "resources": {
       "../LICENSES/windows/": "LICENSES/windows/"
     },
     "windows": {
       "allowDowngrades": false,
       "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
-      "nsis": { "installMode": "currentUser", "languages": ["Russian", "English"] },
-      "wix": { "language": ["ru-RU"] }
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Russian", "English"],
+        "installerHooks": "windows/require-evergreen-consent.nsh"
+      },
+      "wix": {
+        "language": ["ru-RU"],
+        "fragmentPaths": ["windows/require-evergreen-consent.wxs"],
+        "componentGroupRefs": ["CineTogetherEvergreenConsent"]
+      }
     },
     "shortDescription": "Кинобиблиотека CineTogether",
     "longDescription": "CineTogether — фильмы, сериалы, коллекции и общие вишлисты. Метаданные предоставлены TMDB."
