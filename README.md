@@ -73,3 +73,9 @@ npm run verify:bundle -- src-tauri/target/release/bundle/macos/CineTogether.app
 [Как конфиденциально сообщить об уязвимости](SECURITY.md)
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## License
+
+Оригинальный исходный код CineTogether распространяется по [лицензии MIT](LICENSE).
+
+Сторонние компоненты, зависимости, шрифты, изображения и другие сторонние ресурсы сохраняют собственные лицензии и условия использования. Лицензия MIT проекта на них не распространяется.
