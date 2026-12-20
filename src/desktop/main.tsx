@@ -24,6 +24,7 @@ import { LibraryProvider, useLibrary } from "@/lib/store";
 import { MoviesProvider } from "@/lib/movies";
 import { Shell } from "@/components/shell";
 import { Boot } from "@/components/ui";
+import { UpdatesProvider } from "./updater";
 import "@/app/globals.css";
 import "@/styles/fonts.css";
 
@@ -120,4 +121,4 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
     return this.state.failed ? <main className="p-12"><h1 className="font-serif text-3xl">Не удалось открыть экран</h1><p className="mt-3 text-muted">Перезапустите CineTogether. Данные библиотеки хранятся отдельно от приложения.</p><button className="mt-5 text-accent" onClick={() => location.reload()}>Перезапустить</button></main> : this.props.children;
   }
 }
-createRoot(document.getElementById("root")!).render(<StrictMode><ErrorBoundary><HashRouter><LibraryProvider><MoviesProvider><NativeBridge /></MoviesProvider></LibraryProvider></HashRouter></ErrorBoundary></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><ErrorBoundary><HashRouter><LibraryProvider><MoviesProvider><UpdatesProvider><NativeBridge /></UpdatesProvider></MoviesProvider></LibraryProvider></HashRouter></ErrorBoundary></StrictMode>);

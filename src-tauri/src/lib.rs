@@ -2,6 +2,7 @@ mod api;
 mod error;
 mod keychain;
 mod storage;
+mod updater;
 #[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -19,6 +20,15 @@ fn app_quit(app: tauri::AppHandle) {
         .quitting
         .store(true, Ordering::SeqCst);
     app.exit(0);
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn restart_after_update(app: tauri::AppHandle) {
+    app.state::<Lifecycle>()
+        .quitting
+        .store(true, Ordering::SeqCst);
+    app.request_restart();
 }
 
 fn native_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -90,6 +100,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder
         .plugin(tauri_plugin_http::init())
+        .manage(updater::PendingUpdate::default())
         .manage(Lifecycle {
             quitting: AtomicBool::new(false),
         })
@@ -100,6 +111,7 @@ pub fn run() {
             }
         });
     let app = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -108,6 +120,11 @@ pub fn run() {
         .manage(api::Api::new().expect("Unable to initialize HTTPS client"))
         .invoke_handler(tauri::generate_handler![
             app_quit,
+            updater::check_update,
+            #[cfg(target_os = "macos")]
+            updater::install_update,
+            #[cfg(target_os = "macos")]
+            restart_after_update,
             keychain::session_read,
             keychain::session_save,
             api::wikidata_request,

@@ -5,18 +5,24 @@ import { basename, join } from 'node:path';
 
 const [command, version, ...args] = process.argv.slice(2);
 const sumsFile = 'SHA256SUMS.txt';
+const updaterFile = 'latest.json';
+const releaseRepository = 'nukiwastaken/CineTogether';
 
 if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version ?? '')) {
   throw new Error('Provide a version in MAJOR.MINOR.PATCH form, for example 0.1.3');
 }
 
+const nsis = `CineTogether-windows-x64/nsis/CineTogether_${version}_x64-setup.exe`;
+const msi = `CineTogether-windows-x64/msi/CineTogether_${version}_x64_ru-RU.msi`;
+const macos = 'CineTogether-macos-arm64/macos/CineTogether.app.tar.gz';
 const inputPaths = [
-  `CineTogether-windows-x64/nsis/CineTogether_${version}_x64-setup.exe`,
-  `CineTogether-windows-x64/msi/CineTogether_${version}_x64_ru-RU.msi`,
+  nsis, `${nsis}.sig`,
+  msi, `${msi}.sig`,
   `CineTogether-macos-arm64/dmg/CineTogether_${version}_aarch64.dmg`,
   'CineTogether-macos-arm64/CineTogether.app.zip',
+  macos, `${macos}.sig`,
 ];
-const names = inputPaths.map(path => basename(path)).sort();
+const names = [...inputPaths.map(path => basename(path)), updaterFile].sort();
 if (new Set(names).size !== names.length) throw new Error('Duplicate release asset names');
 
 function files(directory, prefix = '') {
@@ -44,8 +50,26 @@ function sums(directory) {
   }).join('');
 }
 
+function updateManifest(directory, notes) {
+  if (!notes?.trim()) throw new Error('Provide user-facing release notes in RELEASE_NOTES');
+  const platforms = Object.fromEntries([
+    ['windows-x86_64', nsis],
+    ['darwin-aarch64', macos],
+  ].map(([platform, path]) => {
+    const name = basename(path);
+    const signature = readFileSync(join(directory, `${name}.sig`), 'utf8').trim();
+    if (!signature) throw new Error(`Empty updater signature: ${name}.sig`);
+    const url = `https://github.com/${releaseRepository}/releases/download/v${version}/${encodeURIComponent(name)}`;
+    return [platform, { url, signature }];
+  }));
+  return JSON.stringify({ version, notes: notes.trim(), platforms }, null, 2) + '\n';
+}
+
 function verify(directory) {
   requireFiles(directory, [...names, sumsFile].sort());
+  if (readFileSync(join(directory, updaterFile), 'utf8') !== updateManifest(directory, process.env.RELEASE_NOTES)) {
+    throw new Error('latest.json does not match the release version, notes and updater artifacts');
+  }
   if (readFileSync(join(directory, sumsFile), 'utf8') !== sums(directory)) {
     throw new Error('SHA256SUMS.txt does not match the exact asset names and SHA-256 digests');
   }
@@ -75,6 +99,7 @@ if (command === 'prepare' && args.length === 2) {
   requireFiles(incoming, [...inputPaths].sort());
   mkdirSync(output);
   for (const path of inputPaths) copyFileSync(join(incoming, path), join(output, basename(path)));
+  writeFileSync(join(output, updaterFile), updateManifest(output, process.env.RELEASE_NOTES), { flag: 'wx' });
   writeFileSync(join(output, sumsFile), sums(output), { flag: 'wx' });
   verify(output);
 } else if (command === 'verify' && args.length === 1) {

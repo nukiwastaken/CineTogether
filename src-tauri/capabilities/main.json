@@ -6,6 +6,6 @@
   "permissions": [
     "core:default", "core:window:allow-set-title", "core:window:allow-set-theme", "core:window:allow-is-fullscreen", "core:window:allow-set-fullscreen",
     "core:menu:default", "clipboard-manager:allow-write-text",
-    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://www.kinokino.vip/**" }, { "url": "https://www.themoviedb.org/**" }, { "url": "https://developer.themoviedb.org/**" }, { "url": "https://gitlab.com/nukiwastaken/cinetogether/**" }] }
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://www.kinokino.vip/**" }, { "url": "https://www.themoviedb.org/**" }, { "url": "https://developer.themoviedb.org/**" }, { "url": "https://gitlab.com/nukiwastaken/cinetogether/**" }, { "url": "https://github.com/nukiwastaken/CineTogether/releases/latest" }] }
   ]
 }

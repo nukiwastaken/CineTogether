@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Application version, for example 0.1.3
+        description: Application version, for example 0.1.4
+        required: true
+        type: string
+      notes:
+        description: User-facing release notes shown in CineTogether
         required: true
         type: string
       allow_public_artifacts:
@@ -22,6 +26,7 @@ concurrency:
 
 env:
   RELEASE_VERSION: ${{ inputs.version }}
+  RELEASE_NOTES: ${{ inputs.notes }}
 
 jobs:
   preflight:
@@ -54,6 +59,8 @@ jobs:
           from pathlib import Path
 
           expected = os.environ["RELEASE_VERSION"]
+          if not os.environ["RELEASE_NOTES"].strip():
+              raise SystemExit("Provide user-facing release notes")
           if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", expected):
               raise SystemExit("Expected version in MAJOR.MINOR.PATCH form, for example 0.1.3")
           versions = {
@@ -70,6 +77,11 @@ jobs:
   build:
     needs: preflight
     uses: ./.github/workflows/desktop.yml
+    with:
+      sign_updater: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   verify:
     needs: build
@@ -96,12 +108,12 @@ jobs:
           name: CineTogether-macos-arm64
           path: incoming/CineTogether-macos-arm64
 
-      - name: Verify the four installers and SHA-256 manifest
+      - name: Verify installers, updater artifacts, and SHA-256 manifest
         shell: pwsh
         run: |
           node scripts/desktop-release.mjs prepare "$env:RELEASE_VERSION" incoming release-assets
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $installers = @(Get-ChildItem -LiteralPath release-assets -File | Where-Object Name -ne 'SHA256SUMS.txt' | Select-Object -ExpandProperty FullName)
+          $installers = @(Get-ChildItem -LiteralPath release-assets -File | Where-Object Name -Match '\.(exe|msi|dmg|app\.zip)$' | Select-Object -ExpandProperty FullName)
           node scripts/verify-license-bundles.mjs @installers
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/desktop-release.mjs verify "$env:RELEASE_VERSION" release-assets
@@ -148,7 +160,9 @@ jobs:
             exit 1
           fi
           node scripts/desktop-release.mjs check-tag "$RELEASE_VERSION" "$GITHUB_SHA"
+          printf '%s\n\nBuild commit: %s. Draft only. Publication requires final approval after installer and licensing review.\n' \
+            "$RELEASE_NOTES" "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
           gh release create "$tag" release-assets/* \
             --repo "$GITHUB_REPOSITORY" --verify-tag --target "$GITHUB_SHA" \
             --draft --latest=false --title "CineTogether $tag" \
-            --notes "Build commit: $GITHUB_SHA. Draft only. Publication requires final approval after installer and licensing review."
+            --notes-file "$RUNNER_TEMP/release-notes.md"

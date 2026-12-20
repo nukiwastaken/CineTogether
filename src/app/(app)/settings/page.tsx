@@ -5,12 +5,14 @@ import { Button, Page } from "@/components/ui";
 import { cloudError } from "@/lib/pocketbase";
 import type { Role } from "@/lib/types";
 import { useLibrary } from "@/lib/store";
+import { UpdateSettings } from "@/desktop/updater";
 
 export default function SettingsPage() {
   const { cloud } = useLibrary();
   return <Page>
     {cloud && <LocalImport />}
     <CatalogConnection />
+    <UpdateSettings />
     <section id="help" className="mt-6 max-w-2xl rounded-3xl border border-line bg-card p-5 sm:p-7"><h2 className="font-serif text-2xl">Справка и атрибуция</h2><p className="mt-2 text-sm text-muted">{cloud ? "В десктопном приложении можно экспортировать резервную копию через меню File." : "Создавайте резервные копии в меню File. Данные хранятся на этом устройстве."}</p><img src="/tmdb.svg" width={82} height={30} alt="TMDB" className="mt-4"/><p className="mt-2 text-xs text-muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></section>
   </Page>;
 }

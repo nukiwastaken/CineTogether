@@ -17,6 +17,8 @@
       "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "languages": ["Russian", "English"],
         "installerHooks": "windows/require-evergreen-consent.nsh"
       },
