@@ -10,11 +10,13 @@ import type { Movie } from "./types";
 export type TmdbErrorCode = "" | "missing_key" | "rejected" | "upstream" | "rate_limited" | "timeout" | "keychain";
 
 type MoviesApi = {
+  cacheReady: boolean;
   byId: Record<string, Movie>;
   keyError: TmdbErrorCode;
   unresolved: string[];
   remember: (movies: Movie[], full?: boolean) => void;
   ensure: (ids: string[]) => void;
+  ensureShelf: (ids: string[]) => void;
 };
 
 const MoviesContext = createContext<MoviesApi | null>(null);
@@ -85,7 +87,7 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
     if (!missing.length) return;
     missing.forEach((id) => pending.current.add(id));
 
-    catalogFetch(`/api/tmdb/titles?ids=${encodeURIComponent(missing.join(","))}`)
+    return catalogFetch(`/api/tmdb/titles?ids=${encodeURIComponent(missing.join(","))}`)
       .then(async (response) => {
         const data = (await response.json()) as { movies?: Movie[]; error?: TmdbErrorCode };
         if (data.error) {
@@ -111,9 +113,24 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
       });
   }, [remember, revision]);
 
+  // Scroll events may change the visible titles before a slow batch finishes.
+  // Re-evaluate the current viewport on completion instead of queuing stale IDs.
+  const shelfPending = useRef(false);
+  const [shelfRevision, setShelfRevision] = useState(0);
+  const ensureShelf = useCallback((ids: string[]) => {
+    if (shelfPending.current) return;
+    const batch = ensure(ids.slice(0, 4));
+    if (!batch) return;
+    shelfPending.current = true;
+    void batch.finally(() => {
+      shelfPending.current = false;
+      setShelfRevision(value => value + 1);
+    });
+  }, [ensure, shelfRevision]);
+
   const api = useMemo<MoviesApi>(
-    () => ({ byId, keyError, unresolved, remember, ensure }),
-    [byId, keyError, unresolved, remember, ensure],
+    () => ({ cacheReady, byId, keyError, unresolved, remember, ensure, ensureShelf }),
+    [cacheReady, byId, keyError, unresolved, remember, ensure, ensureShelf],
   );
 
   return <MoviesContext.Provider value={api}>{children}</MoviesContext.Provider>;
@@ -123,6 +140,17 @@ function useMovies() {
   const value = useContext(MoviesContext);
   if (!value) throw new Error("Каталог недоступен");
   return value;
+}
+
+// A shelf needs only the cached poster and title, not a full detail refresh.
+export function useShelfMovies(visible: string[]) {
+  const { byId, cacheReady, ensureShelf, unresolved } = useMovies();
+  useEffect(() => {
+    if (!cacheReady) return;
+    const missing = [...new Set(visible)].filter(id => !byId[id] && !unresolved.includes(id));
+    ensureShelf(missing);
+  }, [visible, byId, cacheReady, ensureShelf, unresolved]);
+  return byId;
 }
 
 export function useResolvedMovies(ids: string[]) {

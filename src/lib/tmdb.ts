@@ -247,39 +247,33 @@ export async function searchCatalog(input: { q: string; kind: string; year: stri
 export type HomeShelf = {
   id: string;
   title: string;
-  text: string;
   href: string;
   movies: Movie[];
 };
 
-const HOME_SHELVES: Array<{ id: string; title: string; text: string; genreId?: number }> = [
+const HOME_SHELVES: Array<{ id: string; title: string; genreId?: number }> = [
   {
     id: "popular",
     title: "Сейчас популярно",
-    text: "Фильмы, которые чаще всего смотрят на этой неделе.",
   },
   {
     id: "horror",
     title: "Ужасы",
-    text: "Темно, напряжённо и лучше не одному.",
     genreId: 27,
   },
   {
     id: "action",
     title: "Боевик",
-    text: "Погони, удары и громкий вечер.",
     genreId: 28,
   },
   {
     id: "comedy",
     title: "Комедия",
-    text: "Когда хочется лёгкий фильм на двоих.",
     genreId: 35,
   },
   {
     id: "romance",
     title: "Романтика",
-    text: "Истории, которые приятно смотреть вместе.",
     genreId: 10749,
   },
 ];

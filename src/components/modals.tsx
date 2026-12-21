@@ -2,9 +2,9 @@
 
 import { catalogFetch } from "@/lib/api";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { ModalFrame } from "./modal-frame";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { acceptInvitation, createInvitation } from "@/lib/cloud-library";
@@ -18,40 +18,9 @@ import { Poster } from "./poster";
 import { CoupleScores } from "./scores";
 import { Button, buttonClass, Field } from "./ui";
 
-function Frame({
-  title,
-  text,
-  wide,
-  children,
-}: {
-  title: string;
-  text?: string;
-  wide?: boolean;
-  children: ReactNode;
-}) {
+function Frame(props: Omit<ComponentProps<typeof ModalFrame>, "onClose">) {
   const { closeModal } = useLibrary();
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={closeModal}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onMouseDown={(event) => event.stopPropagation()}
-        className={cn("modal-pop max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-line bg-elev p-5 shadow-2xl sm:rounded-3xl sm:p-6", wide ? "sm:max-w-3xl" : "sm:max-w-lg")}
-      >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="font-serif text-3xl leading-none">{title}</h2>
-            {text ? <p className="mt-2 text-sm text-muted">{text}</p> : null}
-          </div>
-          <button type="button" onClick={closeModal} aria-label="Закрыть" className="grid size-9 place-items-center rounded-full bg-card-2">
-            <X size={16} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+  return <ModalFrame {...props} onClose={closeModal} />;
 }
 
 function usePool() {

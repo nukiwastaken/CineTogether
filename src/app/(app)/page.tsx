@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, Shuffle, Users } from "lucide-react";
 import { MovieCard } from "@/components/movie-card";
 import { buttonClass, EmptyState, Page } from "@/components/ui";
+import { ContinueWatching } from "@/components/continue-watching";
 import { GenreShelves } from "@/components/genre-shelves";
 import { Poster } from "@/components/poster";
 import { tmdbErrorText, useResolvedMovies } from "@/lib/movies";
@@ -25,7 +26,7 @@ function WatchedRail({ movies }: { movies: Movie[] }) {
 
 export default function HomePage() {
   const router = useRouter();
-  const { entries, names, tonightId, setTonight, openModal, active, hasPartner, cloud } = useLibrary();
+  const { toast, entries, names, tonightId, setTonight, openModal, active, hasPartner, cloud } = useLibrary();
   const watchedIds = Object.keys(entries).filter((id) => entries[id].status === "watched");
   const { movies, waiting: loadingMovies, keyError } = useResolvedMovies(tonightId ? [...watchedIds, tonightId] : watchedIds);
   const watched = movies
@@ -75,14 +76,12 @@ export default function HomePage() {
         </section>
       )}
 
+      <ContinueWatching toast={toast} />
       <GenreShelves />
 
       <section className="mt-12">
-        <div className="mb-4 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="font-serif text-3xl sm:text-4xl">Недавно просмотренные</h2>
-            <p className="mt-1 text-sm text-muted">Последние вечера и ваши оценки рядом.</p>
-          </div>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 className="font-serif text-3xl sm:text-4xl">Недавно просмотренные</h2>
           <Link href="/watched" className="shrink-0 text-sm font-semibold text-accent-fg">
             Все
           </Link>

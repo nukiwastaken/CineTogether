@@ -9,6 +9,7 @@ import { Bookmark, Check, ExternalLink, Heart, ListChecks, Play } from "lucide-r
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AddedBy, MovieCard } from "@/components/movie-card";
+import { MomentPanel } from "@/components/moment-panel";
 import { Poster } from "@/components/poster";
 import { CoupleScores } from "@/components/scores";
 import { buttonClass, EmptyState, Page, Ratings } from "@/components/ui";
@@ -182,6 +183,7 @@ export default function MoviePage() {
             />
           )}
         </div>
+        <MomentPanel titleId={movie.id} playerOpen={playerOpen} toast={toast} />
         <div className="mt-10 grid gap-4 lg:grid-cols-2">
           <section className="rounded-3xl border border-line bg-card p-5">
             <h2 className="font-serif text-2xl">Рейтинги</h2>

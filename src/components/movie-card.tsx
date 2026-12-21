@@ -77,6 +77,22 @@ function Actions({ movieId, className, hideBookmark = false }: { movieId: string
   );
 }
 
+export function MovieCover({ movie, href, label, children, fallbackClassName }: {
+  movie?: Movie;
+  fallbackClassName?: string;
+  href: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative aspect-[2/3] overflow-hidden rounded-2xl bg-card-2 shadow-[var(--shadow)] ring-1 ring-white/10">
+      {movie && <Poster fallbackClassName={fallbackClassName} key={movie.poster} movie={movie} alt="" className="absolute inset-0 h-full w-full transition duration-500 group-hover:scale-[1.04]" />}
+      <Link href={href} aria-label={label} className="absolute inset-0 z-10 focus-visible:outline-offset-[-4px]" />
+      {children}
+    </div>
+  );
+}
+
 export function MovieCard({
   movie,
   note,
@@ -96,14 +112,12 @@ export function MovieCard({
   if (layout === "card") {
     return (
       <article className="group">
-        <div className="relative aspect-[2/3] overflow-hidden rounded-2xl shadow-[var(--shadow)] ring-1 ring-white/10">
-          <Poster movie={movie} alt="" className="absolute inset-0 h-full w-full transition duration-500 group-hover:scale-[1.04]" />
-          <Link href={`/movie/${movie.id}`} aria-label={movie.title} className="absolute inset-0 z-10" />
+        <MovieCover movie={movie} href={`/movie/${movie.id}`} label={movie.title}>
           <StatusBadge entry={entry} className="absolute left-2 top-2 z-20" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden bg-gradient-to-t from-black/85 via-black/35 to-transparent p-2.5 opacity-0 transition md:group-hover:pointer-events-auto md:group-hover:block md:group-hover:opacity-100">
             <Actions movieId={movie.id} className="justify-center" />
           </div>
-        </div>
+        </MovieCover>
         <div className="px-0.5 pt-2.5">
           <Link href={`/movie/${movie.id}`} className="line-clamp-2 text-[15px] font-semibold leading-tight hover:text-accent">
             {movie.title}
