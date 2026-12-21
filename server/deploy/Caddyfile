@@ -17,7 +17,7 @@ https://{$CINE_DOMAIN} {
 			disable_tlsalpn_challenge
 		}
 	}
-	@public path /api/health /api/realtime /api/cine/* /api/files/token /api/files/*/*/* /api/collections/users/auth-with-password /api/collections/users/auth-refresh /api/collections/libraries/records /api/collections/libraries/records/* /api/collections/profiles/records /api/collections/entries/records /api/collections/ratings/records /api/collections/movie_collections/records
+	@public path /api/health /api/realtime /api/cine/* /api/files/token /api/files/*/*/* /api/collections/users/auth-with-password /api/collections/users/auth-refresh /api/collections/libraries/records /api/collections/libraries/records/* /api/collections/profiles/records /api/collections/entries/records /api/collections/ratings/records /api/collections/movie_collections/records /api/collections/watch_progress/records
 	handle @public {
 		request_body {
 			max_size 1200000
